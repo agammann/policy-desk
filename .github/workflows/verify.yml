@@ -1,0 +1,45 @@
+name: Local startup, backend tests and frontend build
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.12'
+      - name: Local startup, backend tests and frontend build
+        shell: bash
+        run: |
+          export NEXT_TELEMETRY_DISABLED=1 OLLAMA_MODEL="" CI=true
+          npm install --prefix "$RUNNER_TEMP/tools" --no-audit --no-fund pnpm@11.25.0
+          export PATH="$RUNNER_TEMP/tools/node_modules/.bin:$PATH"
+          python - <<'PY'
+          import signal
+          import subprocess
+          import sys
+          with subprocess.Popen([sys.executable, "run.py", "--setup", "--api-port", "8100"]) as app:
+              try:
+                  for url in ("http://127.0.0.1:8100/api/health", "http://127.0.0.1:3000/"):
+                      subprocess.run(["curl", "-fs", "--retry", "90", "--retry-delay", "2",
+                                      "--retry-connrefused", url, "-o", "/dev/null"], check=True)
+              finally:
+                  app.send_signal(signal.SIGINT)
+              sys.exit(app.wait(timeout=20))
+          PY
+          (cd backend && .venv/bin/python -m unittest discover -s tests -v)
+          (cd frontend && pnpm build)
