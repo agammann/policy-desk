@@ -4,7 +4,19 @@ Ask questions about a small collection of PDF policies and inspect the passages 
 
 ## Run locally
 
-Use Python 3.12.x, Node.js 22.13 or newer, and pnpm 11.25.0. The locked setup was tested on Windows with Python 3.12.14 and Node.js 24.19.0. Clone the repository or extract the GitHub source ZIP. Open PowerShell in the project root and start the API.
+Use Python 3.12.x, Node.js 22.13 or newer, and pnpm 11.25.0. The locked setup was tested on Windows with Python 3.12.14 and Node.js 24.19.0. Clone the repository or extract the GitHub source ZIP. From the project root, install the locked dependencies and start both services in one terminal:
+
+```sh
+python run.py --setup
+```
+
+Open `http://127.0.0.1:3000`. Click **Upload PDFs**, add `sample_data/employee-leave-policy.pdf`, and ask “How many annual leave days do full-time employees receive?” Select a numbered citation to read the excerpt in **Sources**, or use its link to open the PDF at the cited page. The sample answer should say **20 days** and link to **page 1**.
+
+Press Ctrl+C to stop both services. Next time run `python run.py`. If port 8000 is busy, add `--api-port 8100` to either command. Use `python3` if that is your Python 3.12 command.
+
+### Manual setup (two terminals)
+
+Open PowerShell in the project root and start the API.
 
 ```powershell
 cd backend
@@ -23,13 +35,15 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open `http://127.0.0.1:3000`. Click **Upload PDFs**, add `sample_data/employee-leave-policy.pdf`, and ask “How many annual leave days do full-time employees receive?” Select a numbered citation to read the excerpt in **Sources**, or use its link to open the PDF at the cited page. `pnpm build` and `pnpm start` run the production build locally with the same backend.
+For a local production build, run `pnpm build` and `pnpm start` in the frontend directory with the same backend.
+
+## Local library
 
 The library accepts up to 10 text-based PDFs, each up to 20 MB. Scanned and encrypted PDFs are unsupported. Uploaded PDFs and their index are stored under `backend/data/` and persist across restarts. Set `POLICY_DATA_DIR` before starting the backend to use a separate library. Conversations are kept in the browser page and reset on reload.
 
 ## How it works
 
-The API extracts and chunks text by PDF page. It represents chunks and questions as TF-IDF vectors and ranks them by cosine similarity. By default the answer consists of verbatim retrieved passages with numbered citations, so it runs without an API key. Optional local Ollama generation is enabled by setting `OLLAMA_MODEL` before starting the backend; `OLLAMA_URL` defaults to `http://127.0.0.1:11434`. Generated answers can still be wrong or omit qualifications, so check the cited source.
+The API extracts and chunks text by PDF page. It represents chunks and questions as TF-IDF vectors and ranks them by cosine similarity. By default the answer consists of a short extract from the top passage with a numbered citation. Sources keeps the surrounding text and other matches for checking exceptions. It runs without an API key. Optional local Ollama generation is enabled by setting `OLLAMA_MODEL` before starting the backend; `OLLAMA_URL` defaults to `http://127.0.0.1:11434`. Generated answers can still be wrong or omit qualifications, so check the cited source.
 
 ## Evaluate
 

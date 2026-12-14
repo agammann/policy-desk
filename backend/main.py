@@ -57,7 +57,8 @@ def clean(text: str) -> str:
 
 
 def split_page(text: str, size: int = 850, overlap: int = 120) -> list[str]:
-    text = clean(text)
+    # Retain line breaks so headings can be separated from the answer.
+    text = "\n".join(clean(line) for line in text.splitlines() if line.strip())
     chunks = []
     start = 0
     while start < len(text):
@@ -276,7 +277,13 @@ def ask(body: Question):
     answer = generate(question, citations)
     if answer:
         return {"answer": answer, "citations": citations, "mode": "generated"}
-    # Excerpts are verbatim, rather than an unsupported model synthesis.
-    answer = "I found these related passages. They may not answer every part of your question; check the cited source for context:\n\n" + "\n\n".join(f"{c['text']} [{c['id']}]" for c in citations[:3])
+    # Keep the longer excerpt (including qualifications) in Sources.
+    top = citations[0]
+    first = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", top["text"], maxsplit=1)[0]
+    # Only strip a stack of short document headers, never a single wrapped line.
+    body = re.sub(r"^(?:[^\n]{1,48}\n){2,}(?=[A-Z][a-z])", "", first)
+    if body != first and cosine_scores(question, [body])[0] > 0:
+        first = body
+    answer = f"{clean(first)} [{top['id']}]"
     return {"answer": answer, "citations": citations[:3], "mode": "extractive"}
 

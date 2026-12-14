@@ -1,1 +1,2 @@
 *.pdf binary
+backend/main.py whitespace=cr-at-eol
