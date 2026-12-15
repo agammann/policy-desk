@@ -16,7 +16,7 @@ function AnswerText({ text, onCitation }: { text: string; onCitation: (id: numbe
 }
 function Source({ citation, selected }: { citation: Citation; selected: boolean }) {
   return <article className={`source ${selected ? "selected" : ""}`} id={`source-${citation.id}`}>
-    <div className="source-top"><div className="source-title"><span className="source-number">{citation.id}</span><div><strong>{citation.document_name}</strong><span>Page {citation.page}</span></div></div><a className="source-link" href={`${API}/api/documents/${encodeURIComponent(citation.document_id)}/file#page=${citation.page}`} target="_blank" rel="noreferrer" aria-label={`Open ${citation.document_name} at page ${citation.page}`}><ArrowUpRight size={16}/></a></div>
+    <div className="source-top"><div className="source-title"><span className="source-number">{citation.id}</span><div><strong>{citation.document_name}</strong><span>Page {citation.page}</span></div></div><a className="source-link" href={`${API}/api/documents/${encodeURIComponent(citation.document_id)}/file#page=${citation.page}`} target="_blank" rel="noreferrer" aria-label={`Open PDF ${citation.document_name} at page ${citation.page}`}>Open PDF<ArrowUpRight size={16} aria-hidden="true"/></a></div>
     <p><mark>{citation.text}</mark></p>
   </article>;
 }

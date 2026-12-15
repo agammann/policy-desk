@@ -25,3 +25,5 @@
 .upload-actions .sample-button{background:white;color:#395535;border:1px solid #829a76}
 .upload-actions button:hover:not(:disabled){text-decoration:underline}
 .upload-actions button:focus-visible{outline:2px solid #395535;outline-offset:3px}
+
+.source-link{display:flex;align-self:flex-start;align-items:center;gap:4px;min-height:24px;white-space:nowrap;font-size:13px;color:#395535}
