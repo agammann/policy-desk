@@ -118,6 +118,48 @@ class AnswerTest(unittest.TestCase):
                     self.assertEqual(result["answer"], f"{expected} [1]")
                     self.assertEqual(result["citations"][0]["page"], page)
 
+    def test_lunch_denial_beats_unrelated_dinner_allowance_and_lunch_charge(self):
+        docs = [
+            {"id": "policy", "name": "expenses.pdf", "chunks": [
+                {"page": 2, "text": "The company does not provide a lunch allowance."},
+            ]},
+            {"id": "poster", "name": "poster.pdf", "chunks": [
+                {"page": 1, "text": "The $30 dinner allowance is separate from the $5 lunch charge."},
+                {"page": 2, "text": "Ask about the lunch allowance before paying the $5 cafeteria charge."},
+            ]},
+        ]
+        with patch.object(main, "load", return_value=docs), patch.dict(main.os.environ, OLLAMA_MODEL=""):
+            client = TestClient(main.app)
+            def ask(question):
+                return client.post("/api/ask", json={"question": question}).json()
+            lunch = ask("What is the daily lunch allowance?")
+            self.assertEqual(lunch["answer"], "The company does not provide a lunch allowance. [1]")
+            self.assertEqual([(c["document_id"], c["page"]) for c in lunch["citations"]], [("policy", 2)])
+            dinner = ask("What is the dinner allowance?")
+            self.assertIn("$30 dinner allowance", dinner["answer"])
+            self.assertEqual(dinner["citations"][0]["document_id"], "poster")
+            docs.pop(0)
+            self.assertEqual(ask("What is the daily lunch allowance?")["citations"], [])
+
+    def test_meal_allowance_amount_and_denial_forms(self):
+        for sentence in (
+            "There is no lunch allowance.",
+            "Lunch reimbursement is not available.",
+            "Lunch is not reimbursable.",
+            "There is a $12.50 lunch allowance.",
+            "The lunch allowance is capped at $12.50.",
+            "Lunch reimbursement: twelve dollars per person.",
+        ):
+            with self.subTest(sentence=sentence):
+                self.assertEqual(main.scoped_evidence(("meal", "lunch"), sentence), sentence)
+        for sentence in (
+            "The dinner allowance is $30; the lunch charge is $5.",
+            "The lunch reimbursement guide is separate from a $50 equipment credit.",
+            "The lunch reimbursement threshold appears on page two.",
+        ):
+            with self.subTest(sentence=sentence):
+                self.assertIsNone(main.scoped_evidence(("meal", "lunch"), sentence))
+
     def test_missing_sample(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(main, "SAMPLE", Path(tmp) / "missing.pdf"):
             response = TestClient(main.app).get("/api/sample/employee-leave-policy.pdf")

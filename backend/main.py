@@ -218,7 +218,7 @@ def cosine_scores(question: str, documents: list[str]) -> list[float]:
 
 
 MONEY = re.compile(
-    r"\$\s*\d|\b[\d,.]+\s*(?:dollars?|usd)\b"
+    r"\$\s*\d[\d,.]*|\b[\d,.]+\s*(?:dollars?|usd)\b"
     r"|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
     r"thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|"
     r"forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)"
@@ -256,11 +256,34 @@ def evidence_intent(question: str) -> tuple[str, str] | None:
     return None
 
 
+def meal_evidence(meal: str, sentence: str) -> bool:
+    """Require a denial or tie the amount to the named meal's benefit."""
+    benefit = rf"{meal} (?:allowance|reimbursement|limit)"
+    if re.search(
+        rf"\b(?:no|not (?:provide|offer|pay)(?: an?)?) {benefit}\b"
+        rf"|\b{benefit} (?:is|will) not (?:available|provided|offered|paid)\b"
+        rf"|\b{meal} (?:is|will) not (?:be )?(?:reimbursed|reimbursable|covered)\b",
+        sentence,
+    ):
+        return True
+
+    # A price for the lunch itself, or money attached to a different meal
+    # in the same sentence, does not establish a lunch allowance.
+    after = re.search(
+        rf"\b{benefit}\s*(?::|(?:is )?capped at\b|(?:is|of|equals|up to)\b)\s*(?:up to\s+)?",
+        sentence,
+    )
+    if after and MONEY.match(sentence, after.end()):
+        return True
+    return any(re.match(rf"\s+{benefit}\b", sentence[amount.end():])
+               for amount in MONEY.finditer(sentence))
+
+
 def scoped_evidence(intent: tuple[str, str], text: str) -> str | None:
     kind, topic = intent
     for part in SENTENCE_BREAK.split(text):
         sentence = clean(part.lower())
-        if kind == "meal" and re.search(rf"\b{topic}\b", sentence) and MONEY.search(part):
+        if kind == "meal" and meal_evidence(topic, sentence):
             return part
         if kind == "receipt_deadline" and RECEIPT.search(sentence) and RECEIPT_DEADLINE.search(sentence):
             if not topic or set(terms(topic)) & set(terms(sentence)):
