@@ -217,8 +217,46 @@ def cosine_scores(question: str, documents: list[str]) -> list[float]:
     return scores
 
 
+MONEY = re.compile(
+    r"\$\s*\d|\b[\d,.]+\s*(?:dollars?|usd)\b"
+    r"|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+    r"thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|"
+    r"forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)"
+    r"(?:[- ][a-z]+){0,3}\s+dollars?\b",
+    re.I,
+)
+
+
+def question_evidence(question: str, text: str) -> str | None:
+    """Return supporting text for a narrow, explicitly requested benefit or amount."""
+    q = clean(question.lower())
+    coverage = re.search(r"\b(?:cover|covers|provide|provides|include|includes) ([a-z]+(?:-[a-z]+)? leave)\b", q)
+    amount = re.search(r"\bhow much (?:is|does) (?:the )?([a-z]+(?:[- ][a-z]+)? reimbursement)\b", q)
+    if not coverage and not amount:
+        return text
+
+    # Do not let the shared words "leave" or "reimbursement" substitute
+    # for the requested kind. A reimbursement pointer alone has no amount.
+    topic = (coverage or amount)[1]
+    if not re.search(rf"\b{re.escape(topic)}\b", clean(text.lower())):
+        return None
+    sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", text)]
+    if coverage:
+        for part in sentences:
+            if re.search(rf"\b{re.escape(topic)}\b", clean(part.lower())):
+                return part
+        return None
+    for part in sentences:
+        if (re.search(rf"\b{re.escape(topic)}\b", clean(part.lower()))
+                and MONEY.search(part)):
+            return part
+    return None
+
+
 def retrieve(question: str, docs: list[dict]) -> list[dict]:
     chunks = [{**chunk, "document_id": d["id"], "document_name": d["name"]} for d in docs for chunk in d["chunks"]]
+    chunks = [{**chunk, "text": evidence} for chunk in chunks
+              if (evidence := question_evidence(question, chunk["text"]))]
     if not chunks:
         return []
     scores = cosine_scores(question, [chunk["text"] for chunk in chunks])
