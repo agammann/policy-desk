@@ -16,3 +16,12 @@
   .sidebar-bottom{flex-shrink:0;padding-top:12px}
 }
 .composer input:focus-visible{outline:2px solid #526e49;outline-offset:-2px;border-radius:4px}
+
+.upload-zone{flex-wrap:wrap}
+.upload-intro{flex:1 1 12rem}
+.upload-intro p{color:#53605a}
+.upload-actions{display:flex;flex-wrap:wrap;gap:10px}
+.upload-actions button{margin:0;background:#496440;font-size:14px}
+.upload-actions .sample-button{background:white;color:#395535;border:1px solid #829a76}
+.upload-actions button:hover:not(:disabled){text-decoration:underline}
+.upload-actions button:focus-visible{outline:2px solid #395535;outline-offset:3px}

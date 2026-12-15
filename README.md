@@ -10,7 +10,9 @@ Use Python 3.12.x, Node.js 22.13 or newer, and pnpm 11.25.0. The locked setup wa
 python run.py --setup
 ```
 
-Open `http://127.0.0.1:3000`. Click **Upload PDFs**, add `sample_data/employee-leave-policy.pdf`, and ask “How many annual leave days do full-time employees receive?” Select a numbered citation to read the excerpt in **Sources**, or use its link to open the PDF at the cited page. The sample answer should say **20 days** and link to **page 1**.
+Open `http://127.0.0.1:3000`. In an empty library, select **Try fictional policy**. This adds the bundled two-page leave policy to your local library and fills in “How many annual leave days do full-time employees receive?” Press Enter or select **Send question**. Select a numbered citation to read the excerpt in **Sources**, or use its link to open the PDF at the cited page. The sample answer should say **20 days** and link to **page 1**.
+
+You can also select **Upload PDFs** or **Add documents** and choose `sample_data/employee-leave-policy.pdf` manually. The sample stays in your library across restarts.
 
 Press Ctrl+C to stop both services. Next time run `python run.py`. If port 8000 is busy, add `--api-port 8100` to either command. Use `python3` if that is your Python 3.12 command.
 

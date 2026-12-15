@@ -22,6 +22,7 @@ BASE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("POLICY_DATA_DIR", BASE / "data"))
 DATA.mkdir(parents=True, exist_ok=True)
 INDEX = DATA / "index.json"
+SAMPLE = BASE.parent / "sample_data" / "employee-leave-policy.pdf"
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_DOCUMENTS = 10
 lock = threading.RLock()
@@ -87,6 +88,13 @@ def health():
 def documents():
     with lock:
         return {"documents": [public(d) for d in load()]}
+
+
+@app.get("/api/sample/employee-leave-policy.pdf")
+def sample_pdf():
+    if not SAMPLE.is_file():
+        raise HTTPException(404, "The fictional leave policy is missing from sample_data.")
+    return FileResponse(SAMPLE, media_type="application/pdf")
 
 
 @app.post("/api/documents")

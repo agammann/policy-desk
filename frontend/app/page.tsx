@@ -5,6 +5,8 @@ import { ArrowDown, ArrowRight, ArrowUpRight, BookOpen, Check, ChevronDown, Circ
 import { API, request, type Answer, type Citation, type DocumentRecord, type DocumentsResponse } from "./api";
 
 type Message = { question: string; result: Answer };
+const sampleName = "employee-leave-policy.pdf";
+const sampleQuestion = "How many annual leave days do full-time employees receive?";
 const suggestions = ["What is the policy for taking time off?", "What expenses are eligible for reimbursement?", "How should security incidents be reported?"];
 
 function FileIcon() { return <span className="file-icon"><FileText size={18} strokeWidth={1.7}/></span>; }
@@ -32,6 +34,8 @@ export default function Home() {
   const [connected, setConnected] = useState(false);
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const focusAfterSample = useRef(false);
+  const questionInput = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const libraryRevision = useRef(0);
   const displayedMessage = messages[selectedMessage ?? messages.length - 1];
@@ -50,18 +54,36 @@ export default function Home() {
   useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => { if (messages.length) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" }); }, [messages]);
 
-  async function upload(files: FileList | File[]) {
+  useEffect(() => {
+    if (!uploading && focusAfterSample.current) {
+      focusAfterSample.current = false;
+      questionInput.current?.focus();
+    }
+  }, [uploading]);
+
+  async function upload(files: FileList | File[] | "sample") {
     if (busy || uploading || removing) return;
-    const selected = Array.from(files);
-    if (!selected.length) return;
+    const selected = files === "sample" ? [] : Array.from(files);
+    if (files !== "sample" && !selected.length) return;
     if (selected.some(file => !file.name.toLowerCase().endsWith(".pdf"))) { setError("Please choose PDF files only."); return; }
     setError(""); setUploading(true);
     try {
-      const form = new FormData(); selected.forEach(file => form.append("files", file));
+      const form = new FormData();
+      if (files === "sample") {
+        const response = await fetch(`${API}/api/sample/${sampleName}`);
+        if (!response.ok) throw new Error("Could not load the fictional leave policy. Check the sample_data folder.");
+        form.append("files", await response.blob(), sampleName);
+      } else {
+        selected.forEach(file => form.append("files", file));
+      }
       const data = await request<DocumentsResponse>("/api/documents", { method: "POST", body: form });
       libraryRevision.current++;
       setDocuments(data.documents); setConnected(true);
       if (data.errors?.length) setError(data.errors.map(item => typeof item === "string" ? item : `${item.filename || "File"}: ${item.message || "Could not upload"}`).join(" "));
+      else if (files === "sample") {
+        setQuestion(sampleQuestion);
+        focusAfterSample.current = true;
+      }
     } catch (err) { setError(err instanceof Error ? err.message : "Upload failed."); }
     finally { setUploading(false); if (fileInput.current) fileInput.current.value = ""; }
   }
@@ -109,11 +131,18 @@ export default function Home() {
         <div className="content-inner">
           <div className="page-heading"><div><h1>Policy Q&A</h1><p>Ask questions about your policy documents and get answers with citations.</p></div>{messages.length > 0 && <button className="new-chat" disabled={busy || removing} onClick={() => { setMessages([]); setSelectedMessage(null); setSelectedCitation(null); }}><Plus size={16}/> New conversation</button>}</div>
           {error && <div className="error-banner" role="alert"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError("")}><X size={16}/></button></div>}
-          {!documents.length && <div className={`upload-zone ${dragging ? "dragging" : ""}`} onDragOver={event => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={event => { event.preventDefault(); setDragging(false); void upload(event.dataTransfer.files); }}><div className="upload-icon"><UploadCloud size={23}/></div><div><strong>Start with your documents</strong><p>Upload policies or manuals to build your searchable library.</p></div><button onClick={() => fileInput.current?.click()} disabled={busy || uploading || removing}>{uploading ? "Uploading…" : "Upload PDFs"} <ArrowRight size={16}/></button><span className="upload-hint">or drag and drop PDF files here</span></div>}
+          {!documents.length && <div className={`upload-zone ${dragging ? "dragging" : ""}`} onDragOver={event => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={event => { event.preventDefault(); setDragging(false); void upload(event.dataTransfer.files); }} aria-busy={uploading}>
+            <div className="upload-icon"><UploadCloud size={23}/></div>
+            <div className="upload-intro"><strong>Start your library</strong><p>Drop PDFs here or add the fictional two-page leave policy to your local library.</p></div>
+            <div className="upload-actions">
+              <button type="button" onClick={() => fileInput.current?.click()} disabled={busy || uploading || removing}>{uploading ? "Adding PDF…" : "Upload PDFs"} <ArrowRight size={16}/></button>
+              <button type="button" className="sample-button" onClick={() => void upload("sample")} disabled={busy || uploading || removing}>Try fictional policy</button>
+            </div>
+          </div>}
           {messages.length === 0 ? <div className="welcome"><div className="welcome-symbol"><Sparkles size={22}/></div><h2>What would you like to know?</h2><p>Ask a question in your own words. We’ll find the relevant passages and show you where the answer came from.</p><div className="suggestion-label">TRY ASKING</div><div className="suggestions">{suggestions.map(item => <button key={item} onClick={() => void ask(item)} disabled={!documents.length || busy || uploading || removing}><span>{item}</span><ArrowUpRight size={16}/></button>)}</div></div> : <div className="conversation">{messages.map((message, index) => <div className="exchange" key={`${message.question}-${index}`}><div className="question-bubble">{message.question}</div><div className="answer-block"><div className="answer-head"><span className="answer-avatar"><Sparkles size={16}/></span><strong>Policy Desk</strong><span>{message.result.mode === "generated" ? "Answer" : "Relevant passages"}</span></div><div className="answer-copy"><AnswerText text={message.result.answer} onCitation={id => { setSelectedMessage(index); setSelectedCitation(id); window.setTimeout(() => document.getElementById(`source-${id}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 0); }}/></div>{index < messages.length - 1 && <div className="past-sources">{message.result.citations.length} cited {message.result.citations.length === 1 ? "source" : "sources"}</div>}</div></div>)}{busy && <div className="thinking"><LoaderCircle size={17}/> Searching your documents…</div>}</div>}
         </div>
       </div>
-      <div className="composer-wrap"><form className="composer" onSubmit={submit}><input value={question} onChange={event => setQuestion(event.target.value)} placeholder={documents.length ? "Ask a question about your documents..." : "Upload a PDF to start asking questions..."} aria-label="Ask a question" disabled={!documents.length || busy || uploading || removing}/><button type="submit" disabled={!documents.length || !question.trim() || busy || uploading || removing} aria-label="Send question">{busy ? <LoaderCircle size={18} className="spin"/> : <ArrowRight size={19}/>}</button></form><p>Answers are based on your uploaded documents. Check the cited sources for context.</p></div>
+      <div className="composer-wrap"><form className="composer" onSubmit={submit}><input ref={questionInput} value={question} onChange={event => setQuestion(event.target.value)} placeholder={documents.length ? "Ask a question about your documents..." : "Upload a PDF to start asking questions..."} aria-label="Ask a question" disabled={!documents.length || busy || uploading || removing}/><button type="submit" disabled={!documents.length || !question.trim() || busy || uploading || removing} aria-label="Send question">{busy ? <LoaderCircle size={18} className="spin"/> : <ArrowRight size={19}/>}</button></form><p>Answers are based on your uploaded documents. Check the cited sources for context.</p></div>
     </main>
     <aside className="evidence-panel"><div className="evidence-heading"><div><div className="evidence-kicker">THE DETAILS</div><h2>Sources</h2><p>Highlighted excerpts from your documents.</p></div><span className="source-count">{displayedMessage?.result.citations.length || 0}</span></div><div className="evidence-body">{displayedMessage?.result.citations.length ? <><div className="evidence-intro"><Check size={15}/> Extracted passages cited in this answer</div>{displayedMessage.result.citations.map(citation => <Source key={citation.id} citation={citation} selected={citation.id === selectedCitation}/>)}</> : <div className="source-empty"><div><FileText size={23}/></div><strong>Your sources will appear here</strong><p>Ask a question to see the passages used to answer it, with links back to each document.</p></div>}</div><div className="evidence-footer"><ShieldCheck size={16}/><span>Review sources to verify answers.</span></div></aside>
   </div>;
