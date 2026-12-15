@@ -73,6 +73,51 @@ class AnswerTest(unittest.TestCase):
             self.assertIn("couldn't find relevant evidence", missing["answer"])
             self.assertEqual(missing["citations"], [])
 
+    def test_questions_require_evidence_of_the_asked_scope(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.multiple(
+            main, DATA=Path(tmp), INDEX=Path(tmp) / "index.json"
+        ), patch.dict(main.os.environ, OLLAMA_MODEL=""):
+            client = TestClient(main.app)
+            bundled = sorted(main.SAMPLE.parent.glob("*.pdf"))
+            upload = client.post("/api/documents", files=[
+                ("files", (p.name, p.read_bytes(), "application/pdf")) for p in bundled
+            ])
+            self.assertFalse(upload.json()["errors"])
+            for question in (
+                "What is the daily lunch allowance?",
+                "Can contractors work remotely?",
+                "Can I roll over my sick leave?",
+            ):
+                with self.subTest(question=question):
+                    result = client.post("/api/ask", json={"question": question}).json()
+                    self.assertIn("couldn't find relevant evidence", result["answer"])
+                    self.assertEqual(result["citations"], [])
+            ambiguous = client.post("/api/ask", json={
+                "question": "What is the deadline for submitting receipts?"
+            }).json()
+            self.assertIn("Which receipts", ambiguous["answer"])
+            self.assertEqual(ambiguous["citations"], [])
+
+    def test_explicit_scope_can_still_find_a_cited_answer(self):
+        docs = [{"id": "fictional", "name": "expenses.pdf", "chunks": [
+            {"page": 1, "text": "The equipment allowance is $500. Submit an itemized receipt for purchases over $25."},
+            {"page": 2, "text": "The lunch allowance is $13 per person. Contractors may work remotely on Fridays."},
+            {"page": 3, "text": "Employees may carry over 2 sick days. Submit equipment receipts within 14 days of purchase."},
+        ]}]
+        with patch.object(main, "load", return_value=docs), patch.dict(main.os.environ, OLLAMA_MODEL=""):
+            client = TestClient(main.app)
+            for question, expected, page in (
+                ("What is the daily lunch allowance?", "The lunch allowance is $13 per person.", 2),
+                ("Can contractors work remotely?", "Contractors may work remotely on Fridays.", 2),
+                ("Can I roll over my sick leave?", "Employees may carry over 2 sick days.", 3),
+                ("What is the deadline for submitting equipment receipts?",
+                 "Submit equipment receipts within 14 days of purchase.", 3),
+            ):
+                with self.subTest(question=question):
+                    result = client.post("/api/ask", json={"question": question}).json()
+                    self.assertEqual(result["answer"], f"{expected} [1]")
+                    self.assertEqual(result["citations"][0]["page"], page)
+
     def test_missing_sample(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(main, "SAMPLE", Path(tmp) / "missing.pdf"):
             response = TestClient(main.app).get("/api/sample/employee-leave-policy.pdf")

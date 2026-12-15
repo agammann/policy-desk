@@ -227,8 +227,56 @@ MONEY = re.compile(
 )
 
 
+SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9])")
+MEAL = re.compile(r"\b(breakfast|lunch|dinner)\b")
+RECEIPT = re.compile(r"\breceipts?\b", re.I)
+RECEIPT_DEADLINE = re.compile(
+    r"\b(?:deadline\b|due\b|(?:no later than|within|by)\s+(?:\w+\s+){0,2}"
+    r"(?:\d+|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b)", re.I
+)
+
+
+def evidence_intent(question: str) -> tuple[str, str] | None:
+    """Recognize explicit scope that shared keywords cannot satisfy."""
+    q = clean(question.lower())
+    if (meal := MEAL.search(q)) and re.search(r"\b(?:allowance|reimbursement|limit|how much)\b", q):
+        return "meal", meal[0]
+    for pattern in (
+        r"(?:what is the |what's the )?deadline for (?:submitting|filing) (.*?)receipts?\??",
+        r"when (?:are|is) (.*?)receipts? due\??",
+        r"when (?:must|should|do) (?:i|we|employees) (?:submit|file) (.*?)receipts?\??",
+    ):
+        if m := re.fullmatch(pattern, q):
+            return "receipt_deadline", m[1].strip()
+    if (m := re.search(r"\b(contractors?|interns?|volunteers?)\b", q)) and re.search(r"\bremote(?:ly)?\b", q):
+        return "remote_group", m[1].rstrip("s")
+    if re.search(r"\b(?:roll|carry)[ -]?over\b", q):
+        if re.search(r"\bsick (?:days?|leave)\b", q):
+            return "leave_rollover", "sick"
+    return None
+
+
+def scoped_evidence(intent: tuple[str, str], text: str) -> str | None:
+    kind, topic = intent
+    for part in SENTENCE_BREAK.split(text):
+        sentence = clean(part.lower())
+        if kind == "meal" and re.search(rf"\b{topic}\b", sentence) and MONEY.search(part):
+            return part
+        if kind == "receipt_deadline" and RECEIPT.search(sentence) and RECEIPT_DEADLINE.search(sentence):
+            if not topic or set(terms(topic)) & set(terms(sentence)):
+                return part
+        if kind == "remote_group" and re.search(rf"\b{topic}s?\b", sentence) and re.search(r"\bremote(?:ly)?\b", sentence):
+            return part
+        if (kind == "leave_rollover" and re.search(rf"\b{topic}\b", sentence)
+                and re.search(r"\b(?:roll|carry)[ -]?over\b", sentence)):
+            return part
+    return None
+
+
 def question_evidence(question: str, text: str) -> str | None:
     """Return supporting text for a narrow, explicitly requested benefit or amount."""
+    if intent := evidence_intent(question):
+        return scoped_evidence(intent, text)
     q = clean(question.lower())
     coverage = re.search(r"\b(?:cover|covers|provide|provides|include|includes) ([a-z]+(?:-[a-z]+)? leave)\b", q)
     amount = re.search(r"\bhow much (?:is|does) (?:the )?([a-z]+(?:[- ][a-z]+)? reimbursement)\b", q)
@@ -351,6 +399,9 @@ def ask(body: Question):
         docs = load()
     if not docs:
         raise HTTPException(400, "Upload at least one text-based PDF first.")
+    if evidence_intent(question) == ("receipt_deadline", ""):
+        return {"answer": "Which receipts do you mean? Include the expense type so I can look for the right deadline.",
+                "citations": [], "mode": "extractive"}
     found = retrieve(question, docs)
     if not found:
         return {"answer": "I couldn't find relevant evidence in the uploaded documents. Try a more specific question or check that the right policy is uploaded.", "citations": [], "mode": "extractive"}
