@@ -236,6 +236,25 @@ RECEIPT_DEADLINE = re.compile(
 )
 
 
+RECEIPT_PROHIBITION = re.compile(
+    r"\b(?:do|must|should|may) not (?:submit|file|send|be submitted|be filed|be sent)\b"
+    r"|\b(?:submission|submitting|filing)\b[^.!?]*\b(?:prohibited|not allowed)\b",
+    re.I,
+)
+
+
+def receipt_evidence(topic: str, sentence: str) -> bool:
+    if not RECEIPT.search(sentence):
+        return False
+    # Shared words (e.g. "travel") do not establish domestic vs.
+    # international applicability. Match every significant scope word, but
+    # permit supporting text to reorder them ("receipts for domestic travel").
+    requested = {word for word in terms(topic) if " " not in word}
+    if not requested <= set(terms(sentence)):
+        return False
+    return bool(RECEIPT_DEADLINE.search(sentence) or RECEIPT_PROHIBITION.search(sentence))
+
+
 def evidence_intent(question: str) -> tuple[str, str] | None:
     """Recognize explicit scope that shared keywords cannot satisfy."""
     q = clean(question.lower())
@@ -285,9 +304,8 @@ def scoped_evidence(intent: tuple[str, str], text: str) -> str | None:
         sentence = clean(part.lower())
         if kind == "meal" and meal_evidence(topic, sentence):
             return part
-        if kind == "receipt_deadline" and RECEIPT.search(sentence) and RECEIPT_DEADLINE.search(sentence):
-            if not topic or set(terms(topic)) & set(terms(sentence)):
-                return part
+        if kind == "receipt_deadline" and receipt_evidence(topic, sentence):
+            return part
         if kind == "remote_group" and re.search(rf"\b{topic}s?\b", sentence) and re.search(r"\bremote(?:ly)?\b", sentence):
             return part
         if (kind == "leave_rollover" and re.search(rf"\b{topic}\b", sentence)

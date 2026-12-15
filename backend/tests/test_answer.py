@@ -160,6 +160,40 @@ class AnswerTest(unittest.TestCase):
             with self.subTest(sentence=sentence):
                 self.assertIsNone(main.scoped_evidence(("meal", "lunch"), sentence))
 
+    def test_receipt_deadlines_require_all_requested_scope_words(self):
+        docs = [
+            {"id": "travel", "name": "travel.pdf", "chunks": [{
+                "page": 2, "text": (
+                    "Submit receipts for international work travel within 60 days of your return. "
+                    "Domestic travel receipts must be submitted within 21 days of returning. "
+                    "Do not submit receipts for personal travel."
+                ),
+            }]},
+            {"id": "equipment", "name": "equipment.pdf", "chunks": [{
+                "page": 3, "text": "Submit receipts for office equipment within 14 days of purchase.",
+            }]},
+        ]
+        with patch.object(main, "load", return_value=docs), patch.dict(main.os.environ, OLLAMA_MODEL=""):
+            client = TestClient(main.app)
+            cases = (
+                ("international travel", "Submit receipts for international work travel within 60 days of your return.", 2),
+                ("domestic travel", "Domestic travel receipts must be submitted within 21 days of returning.", 2),
+                ("personal travel", "Do not submit receipts for personal travel.", 2),
+                ("office equipment", "Submit receipts for office equipment within 14 days of purchase.", 3),
+            )
+            for scope, answer, page in cases:
+                with self.subTest(scope=scope):
+                    result = client.post("/api/ask", json={
+                        "question": f"When should I submit {scope} receipts?"
+                    }).json()
+                    self.assertEqual(result["answer"], f"{answer} [1]")
+                    self.assertEqual([(c["page"], c["text"]) for c in result["citations"]], [(page, answer)])
+            missing = client.post("/api/ask", json={
+                "question": "When should I submit conference travel receipts?"
+            }).json()
+            self.assertIn("couldn't find relevant evidence", missing["answer"])
+            self.assertEqual(missing["citations"], [])
+
     def test_missing_sample(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(main, "SAMPLE", Path(tmp) / "missing.pdf"):
             response = TestClient(main.app).get("/api/sample/employee-leave-policy.pdf")
