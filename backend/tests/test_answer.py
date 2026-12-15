@@ -18,6 +18,22 @@ class AnswerTest(unittest.TestCase):
         self.assertEqual(result["answer"], "Employees must not use Personal devices for work. [1]")
         self.assertEqual(result["citations"][0]["page"], 2)
 
+    def test_prorated_entitlement(self):
+        question = "What is the study leave allowance?"
+        grant = "Seasonal employees receive 6 days of study leave per year."
+        caveat = "Study leave is prorated for new hires."
+        self.assertEqual(main.prorated_answer(question, grant, caveat),
+                         f"6 days of study leave per year for seasonal employees. {caveat}")
+        for other in (
+            "This is false:\nIt is not true that\n" + grant,
+            "No employees receive 6 days of study leave per year.",
+            "Seasonal employees do not receive 6 days of study leave per year.",
+            "Seasonal employees receive 6 days of study leave only after probation.",
+        ):
+            with self.subTest(grant=other):
+                self.assertIsNone(main.prorated_answer(question, other, caveat))
+        self.assertIsNone(main.prorated_answer(question, grant, "Sick leave is prorated for new hires."))
+
     def test_missing_sample(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(main, "SAMPLE", Path(tmp) / "missing.pdf"):
             response = TestClient(main.app).get("/api/sample/employee-leave-policy.pdf")
@@ -34,15 +50,28 @@ class AnswerTest(unittest.TestCase):
             self.assertEqual(response.content, sample.read_bytes())
             self.assertEqual(client.get("/api/documents").json()["documents"], [])
             upload = client.post("/api/documents", files={"files": (sample.name, response.content)})
-            self.assertEqual(upload.json()["documents"][0]["pages"], 2)
             self.assertFalse(upload.json()["errors"])
-            question = "How many annual leave days do full-time employees receive?"
-            result = client.post("/api/ask", json={"question": question}).json()
-            self.assertEqual(result["mode"], "extractive")
-            self.assertEqual(result["answer"],
-                             "Full-time employees receive 20 days of paid annual leave each calendar year. [1]")
-            source = result["citations"][0]
-            self.assertEqual((source["id"], source["document_name"], source["page"]), (1, sample.name, 1))
-            self.assertIn("prorated", source["text"])
-            pdf = client.get(f"/api/documents/{source['document_id']}/file")
+            document = upload.json()["documents"][0]
+            self.assertEqual(document["pages"], 2)
+            pdf = client.get(f"/api/documents/{document['id']}/file")
             self.assertEqual(pdf.content, sample.read_bytes())
+
+            entitlement = "Full-time employees receive 20 days of paid annual leave each calendar year."
+            caveat = "Annual leave is prorated for employees who join during the year."
+            broad = f"20 days of paid annual leave each calendar year for full-time employees. {caveat}"
+            for question, expected in (
+                ("How many days of annual leave do employees get?", broad),
+                ("What is the annual leave allowance?", broad),
+                ("How many annual leave days do full-time employees receive?", entitlement),
+                ("Is annual leave prorated?", caveat),
+                ("What happens to annual leave for employees who join during the year?", caveat),
+            ):
+                with self.subTest(question=question):
+                    result = client.post("/api/ask", json={"question": question}).json()
+                    self.assertEqual(result["mode"], "extractive")
+                    self.assertEqual(result["answer"], f"{expected} [1]")
+                    source = result["citations"][0]
+                    self.assertEqual((source["id"], source["document_name"], source["page"]), (1, sample.name, 1))
+                    self.assertEqual(source["document_id"], document["id"])
+                    passage = " ".join(source["text"].split())
+                    self.assertIn(caveat if expected == caveat else f"{entitlement} {caveat}", passage)

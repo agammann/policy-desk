@@ -236,12 +236,47 @@ def retrieve(question: str, docs: list[dict]) -> list[dict]:
     return selected
 
 
+HEADERS = re.compile(r"^(?:[^\n]{1,48}\n){2,}(?=[A-Z][a-z])")
+ENTITLEMENT = re.compile(
+    r"(?P<group>[A-Z][a-z]+(?:-[a-z]+)? employees) receive "
+    r"(?P<amount>\d+(?:\.\d+)? (?:hours?|days?|weeks?|months?) of (?:paid |unpaid )?"
+    r"(?P<benefit>[a-z]+(?: [a-z]+)?)(?: (?:each|per) (?:calendar )?(?:week|month|year))?)\."
+)
+
+
+def prorated_answer(question: str, grant: str, caveat: str) -> str | None:
+    """Reorder only a simple grant and its matching qualification for broad amount questions."""
+    body = HEADERS.sub("", grant)
+    match = ENTITLEMENT.fullmatch(clean(body))
+    if not match or match["group"].split()[0] in {"No", "Not", "Neither", "Zero", "Only", "Few"}:
+        return None
+    benefit = match["benefit"]
+    # A wrapped condition before the grant must not be mistaken for a heading.
+    headers = grant.removesuffix(body)
+    if headers and not headers.lower().endswith(f"\n{benefit}\n"):
+        return None
+    caveat = clean(caveat)
+    if not re.fullmatch(rf"{benefit} is pro[- ]?rated for [^.!?]+\.", caveat, re.I):
+        return None
+
+    # Extra terms can specify a group, a condition or proration itself.
+    words = set(re.findall(r"[a-z0-9]+", question.lower())) - STOP_WORDS
+    intent = {"many", "much", "allowance", "entitlement"}
+    allowed = intent | {"employees", "get", "receive"} | set(match["amount"].split())
+    if words.isdisjoint(intent) or not set(benefit.split()) <= words <= allowed:
+        return None
+    return f'{match["amount"]} for {match["group"].lower()}. {caveat}'
+
+
 def excerpt(question: str, text: str) -> str:
     sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", text) if s.strip()]
     if len(sentences) < 2:
-        return text
+        return text[:1000]
     scores = cosine_scores(question, sentences)
     best = max(range(len(sentences)), key=lambda i: scores[i])
+    # A proration can outrank the grant it qualifies.
+    if best and prorated_answer(question, sentences[best - 1], sentences[best]):
+        best -= 1
     # The next sentence often carries exceptions or deadlines that qualify a policy.
     # Keep it verbatim so the reader can judge the complete source passage.
     return " ".join(sentences[best:best + 2])[:1000]
@@ -287,9 +322,11 @@ def ask(body: Question):
         return {"answer": answer, "citations": citations, "mode": "generated"}
     # Keep the longer excerpt (including qualifications) in Sources.
     top = citations[0]
-    first = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", top["text"], maxsplit=1)[0]
+    first, *rest = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", top["text"], maxsplit=1)
+    if rest:
+        first = prorated_answer(question, first, rest[0]) or first
     # Only strip a stack of short document headers, never a single wrapped line.
-    body = re.sub(r"^(?:[^\n]{1,48}\n){2,}(?=[A-Z][a-z])", "", first)
+    body = HEADERS.sub("", first)
     if body != first and cosine_scores(question, [body])[0] > 0:
         first = body
     answer = f"{clean(first)} [{top['id']}]"
