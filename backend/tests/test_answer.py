@@ -34,6 +34,45 @@ class AnswerTest(unittest.TestCase):
                 self.assertIsNone(main.prorated_answer(question, other, caveat))
         self.assertIsNone(main.prorated_answer(question, grant, "Sick leave is prorated for new hires."))
 
+    def test_unmentioned_leave_does_not_answer_with_a_different_benefit(self):
+        from pypdf import PdfReader
+
+        sample = main.SAMPLE
+        docs = [{"id": "sample", "name": sample.name, "chunks": [
+            {"page": page, "text": pdf_page.extract_text()}
+            for page, pdf_page in enumerate(PdfReader(sample).pages, 1)
+        ]}]
+        with patch.object(main, "load", return_value=docs), patch.dict(main.os.environ, OLLAMA_MODEL=""):
+            client = TestClient(main.app)
+            absent = client.post("/api/ask", json={"question": "Does this policy cover parental leave?"}).json()
+            self.assertIn("couldn't find relevant evidence", absent["answer"])
+            self.assertEqual(absent["citations"], [])
+            for question, amount in [
+                ("Does this policy cover sick leave?", "8 paid sick days"),
+                ("Does this policy cover family leave?", "12 weeks of unpaid family leave"),
+            ]:
+                with self.subTest(question=question):
+                    answered = client.post("/api/ask", json={"question": question}).json()
+                    self.assertIn(amount, answered["answer"])
+                    self.assertEqual(answered["citations"][0]["page"], 2)
+
+    def test_reimbursement_amount_comes_from_the_page_with_the_amount(self):
+        docs = [{"id": "sample", "name": "commuter.pdf", "chunks": [
+            {"page": 1, "text": "Fictional HR notebook. See page two for commuter reimbursement."},
+            {"page": 2, "text": "Commuter reimbursement: eligible riders receive forty dollars per month."},
+        ]}, {"id": "training", "name": "training.pdf", "chunks": [
+            {"page": 1, "text": "Fictional training handbook. The workshop opens at eight on Tuesdays."},
+        ]}]
+        question = main.Question(question="How much is the commuter reimbursement?")
+        with patch.object(main, "load", return_value=docs), patch.dict(main.os.environ, OLLAMA_MODEL=""):
+            result = main.ask(question)
+            self.assertEqual(result["answer"], "Commuter reimbursement: eligible riders receive forty dollars per month. [1]")
+            self.assertEqual(result["citations"][0]["page"], 2)
+            docs[0]["chunks"].pop()
+            missing = main.ask(question)
+            self.assertIn("couldn't find relevant evidence", missing["answer"])
+            self.assertEqual(missing["citations"], [])
+
     def test_missing_sample(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(main, "SAMPLE", Path(tmp) / "missing.pdf"):
             response = TestClient(main.app).get("/api/sample/employee-leave-policy.pdf")
