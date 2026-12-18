@@ -228,6 +228,7 @@ MONEY = re.compile(
 
 
 SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9])")
+PARENTAL_LEAVE = re.compile(r"\bparental[- ]leave\b")
 MEAL = re.compile(r"\b(breakfast|lunch|dinner)\b")
 RECEIPT = re.compile(r"\breceipts?\b", re.I)
 RECEIPT_DEADLINE = re.compile(
@@ -319,6 +320,9 @@ def question_evidence(question: str, text: str) -> str | None:
     if intent := evidence_intent(question):
         return scoped_evidence(intent, text)
     q = clean(question.lower())
+    if PARENTAL_LEAVE.search(q):
+        return next((part for part in SENTENCE_BREAK.split(text)
+                     if PARENTAL_LEAVE.search(clean(part.lower()))), None)
     coverage = re.search(r"\b(?:cover|covers|provide|provides|include|includes) ([a-z]+(?:-[a-z]+)? leave)\b", q)
     amount = re.search(r"\bhow much (?:is|does) (?:the )?([a-z]+(?:[- ][a-z]+)? reimbursement)\b", q)
     if not coverage and not amount:
@@ -444,9 +448,17 @@ def ask(body: Question):
         return {"answer": "Which receipts do you mean? Include the expense type so I can look for the right deadline.",
                 "citations": [], "mode": "extractive"}
     found = retrieve(question, docs)
+    related_question = "Does this policy cover family leave?"
+    related = not found and bool(PARENTAL_LEAVE.search(clean(question.lower())))
+    if related:
+        found = retrieve(related_question, docs)[:1]
     if not found:
         return {"answer": "I couldn't find relevant evidence in the uploaded documents. Try a more specific question or check that the right policy is uploaded.", "citations": [], "mode": "extractive"}
-    citations = [{"id": index + 1, "document_id": item["document_id"], "document_name": item["document_name"], "page": item["page"], "text": excerpt(question, item["text"]), "score": item["score"]} for index, item in enumerate(found)]
+    citations = [{"id": index + 1, "document_id": item["document_id"], "document_name": item["document_name"], "page": item["page"], "text": excerpt(related_question if related else question, item["text"]), "score": item["score"]} for index, item in enumerate(found)]
+    if related:
+        return {"answer": "I couldn't confirm parental leave from the uploaded documents. "
+                          "The family-leave clause is related, but it doesn't explicitly address parental leave. [1]",
+                "citations": citations, "mode": "extractive"}
     answer = generate(question, citations)
     if answer:
         return {"answer": answer, "citations": citations, "mode": "generated"}

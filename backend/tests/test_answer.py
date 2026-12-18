@@ -44,9 +44,18 @@ class AnswerTest(unittest.TestCase):
         ]}]
         with patch.object(main, "load", return_value=docs), patch.dict(main.os.environ, OLLAMA_MODEL=""):
             client = TestClient(main.app)
-            absent = client.post("/api/ask", json={"question": "Does this policy cover parental leave?"}).json()
-            self.assertIn("couldn't find relevant evidence", absent["answer"])
-            self.assertEqual(absent["citations"], [])
+            for question in ("Does this policy cover parental leave?", "How much parental leave can I take?"):
+                with self.subTest(question=question):
+                    with patch.object(main, "generate") as generate:
+                        related = client.post("/api/ask", json={"question": question}).json()
+                    generate.assert_not_called()
+                    self.assertIn("couldn't confirm parental leave", related["answer"])
+                    self.assertIn("family-leave clause is related", related["answer"])
+                    self.assertNotIn("12 weeks", related["answer"])
+                    self.assertEqual(related["mode"], "extractive")
+                    self.assertEqual(len(related["citations"]), 1)
+                    self.assertEqual(related["citations"][0]["page"], 2)
+                    self.assertIn("12 weeks of unpaid family leave", related["citations"][0]["text"])
             for question, amount in [
                 ("Does this policy cover sick leave?", "8 paid sick days"),
                 ("Does this policy cover family leave?", "12 weeks of unpaid family leave"),
@@ -55,6 +64,24 @@ class AnswerTest(unittest.TestCase):
                     answered = client.post("/api/ask", json={"question": question}).json()
                     self.assertIn(amount, answered["answer"])
                     self.assertEqual(answered["citations"][0]["page"], 2)
+
+    def test_explicit_parental_leave_takes_priority_over_related_family_leave(self):
+        docs = [{"id": "fictional", "name": "leave.pdf", "chunks": [
+            {"page": 1, "text": "Eligible staff receive up to 12 weeks of unpaid family leave."},
+            {"page": 2, "text": "Eligible staff receive two weeks of paid parental leave."},
+            {"page": 3, "text": "Eligible staff receive eight days of paid sick leave."},
+        ]}]
+        with patch.object(main, "load", return_value=docs), patch.dict(main.os.environ, OLLAMA_MODEL=""):
+            question = main.Question(question="What does the policy say about parental leave?")
+            result = main.ask(question)
+            self.assertEqual(result["answer"], "Eligible staff receive two weeks of paid parental leave. [1]")
+            self.assertEqual(result["citations"][0]["page"], 2)
+            docs[0]["chunks"][1]["text"] = "Contractors are not eligible for parental leave."
+            self.assertEqual(main.ask(question)["answer"], "Contractors are not eligible for parental leave. [1]")
+            del docs[0]["chunks"][:2]
+            result = main.ask(question)
+            self.assertIn("couldn't find relevant evidence", result["answer"])
+            self.assertEqual(result["citations"], [])
 
     def test_reimbursement_amount_comes_from_the_page_with_the_amount(self):
         docs = [{"id": "sample", "name": "commuter.pdf", "chunks": [
