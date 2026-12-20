@@ -229,6 +229,9 @@ MONEY = re.compile(
 
 SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9])")
 PARENTAL_LEAVE = re.compile(r"\bparental[- ]leave\b")
+WORKER_GROUP = re.compile(r"\b(?:(part|full)[\s‐‑-]?time|(contractor|intern|volunteer)s?|seasonal|temporary)\b")
+LEAVE_TYPE = re.compile(r"\b([a-z]+)[ -]leave\b|\b(bereavement|sick|parental|family) days?\b")
+LEAVE_MODIFIERS = {"much", "my", "take", "get", "request", "paid", "unpaid", "unused", "over", "about"}
 MEAL = re.compile(r"\b(breakfast|lunch|dinner)\b")
 RECEIPT = re.compile(r"\breceipts?\b", re.I)
 RECEIPT_DEADLINE = re.compile(
@@ -263,6 +266,8 @@ def evidence_intent(question: str) -> tuple[str, str] | None:
         return "meal", meal[0]
     for pattern in (
         r"(?:what is the |what's the )?deadline for (?:submitting|filing) (.*?)receipts?\??",
+        r"how (?:many days|long) do (?:i|we|employees) have to (?:submit|file) (.*?)receipts?\??",
+        r"(?:what is the |what's the )?(.*?)receipt (?:submission )?deadline\??",
         r"when (?:are|is) (.*?)receipts? due\??",
         r"when (?:must|should|do) (?:i|we|employees) (?:submit|file) (.*?)receipts?\??",
     ):
@@ -315,16 +320,53 @@ def scoped_evidence(intent: tuple[str, str], text: str) -> str | None:
     return None
 
 
+def leave_scope(question: str) -> list[str]:
+    """Keep explicit worker and leave categories together in the answering sentence."""
+    q = clean(question.lower())
+    required = []
+    if group := WORKER_GROUP.search(q):
+        if group[1]:
+            required.append(rf"\b{group[1]}[\s‐‑-]?time\b")
+        elif group[2]:
+            required.append(rf"\b{group[2]}s?\b")
+        else:
+            required.append(rf"\b{group[0]}\b")
+    if leave := LEAVE_TYPE.search(q):
+        topic = leave[1] or leave[2]
+        if topic not in STOP_WORDS and topic not in LEAVE_MODIFIERS:
+            required.append(rf"\b{topic}[ -](?:leave|days?)\b")
+    if group and len(required) == 1 and re.search(r"\bleave\b", q):
+        required.append(r"\bleave\b")
+    return required
+
+
+def matches_scope(scope: list[str], sentence: str) -> bool:
+    sentence = clean(sentence.lower())
+    return all(re.search(pattern, sentence) for pattern in scope)
+
+
 def question_evidence(question: str, text: str) -> str | None:
     """Return supporting text for a narrow, explicitly requested benefit or amount."""
-    if intent := evidence_intent(question):
-        return scoped_evidence(intent, text)
+    if RECEIPT.search(question) and not RECEIPT.search(text):
+        return None
     q = clean(question.lower())
+    scope = leave_scope(q)
+    coverage = re.search(r"\b(?:cover|covers|provide|provides|include|includes) ([a-z]+(?:-[a-z]+)? leave)\b", q)
+    amount = re.search(r"\bhow much (?:is|does) (?:the )?([a-z]+(?:[- ][a-z]+)? reimbursement)\b", q)
+    intent = evidence_intent(q)
+    if scope:
+        matching = [part for part in SENTENCE_BREAK.split(text) if matches_scope(scope, part)]
+        if not matching:
+            return None
+        # Narrow lookups return a single matching sentence. For general
+        # extracts keep the adjacent context, including proration clauses.
+        if intent or PARENTAL_LEAVE.search(q) or coverage or amount:
+            text = " ".join(matching)
+    if intent:
+        return scoped_evidence(intent, text)
     if PARENTAL_LEAVE.search(q):
         return next((part for part in SENTENCE_BREAK.split(text)
                      if PARENTAL_LEAVE.search(clean(part.lower()))), None)
-    coverage = re.search(r"\b(?:cover|covers|provide|provides|include|includes) ([a-z]+(?:-[a-z]+)? leave)\b", q)
-    amount = re.search(r"\bhow much (?:is|does) (?:the )?([a-z]+(?:[- ][a-z]+)? reimbursement)\b", q)
     if not coverage and not amount:
         return text
 
@@ -404,7 +446,9 @@ def excerpt(question: str, text: str) -> str:
     if len(sentences) < 2:
         return text[:1000]
     scores = cosine_scores(question, sentences)
-    best = max(range(len(sentences)), key=lambda i: scores[i])
+    scope = leave_scope(question)
+    eligible = [i for i, sentence in enumerate(sentences) if matches_scope(scope, sentence)]
+    best = max(eligible, key=lambda i: scores[i])
     # A proration can outrank the grant it qualifies.
     if best and prorated_answer(question, sentences[best - 1], sentences[best]):
         best -= 1

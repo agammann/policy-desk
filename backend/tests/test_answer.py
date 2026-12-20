@@ -221,6 +221,23 @@ class AnswerTest(unittest.TestCase):
             self.assertIn("couldn't find relevant evidence", missing["answer"])
             self.assertEqual(missing["citations"], [])
 
+    def test_explicit_leave_scope_selects_the_matching_sentence(self):
+        docs = [{"id": "policy", "name": "leave.pdf", "chunks": [{"page": 1, "text": (
+            "Full-time employees receive 20 days of annual leave. "
+            "Part-time employees get 10 days of annual leave. "
+            "Contractors are not eligible for bereavement leave."
+        )}]}]
+        with patch.object(main, "load", return_value=docs), patch.dict(main.os.environ, OLLAMA_MODEL=""):
+            for question, expected in (
+                ("How many annual leave days do part time employees receive?", "Part-time employees get 10 days"),
+                ("Does this policy cover annual leave for part-time staff?", "Part-time employees get 10 days"),
+                ("Can a contractor take bereavement leave?", "Contractors are not eligible"),
+                ("Do contractors get annual leave?", "I couldn't find relevant evidence"),
+            ):
+                with self.subTest(question=question):
+                    result = main.ask(main.Question(question=question))
+                    self.assertTrue(result["answer"].startswith(expected), result)
+
     def test_missing_sample(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(main, "SAMPLE", Path(tmp) / "missing.pdf"):
             response = TestClient(main.app).get("/api/sample/employee-leave-policy.pdf")
@@ -242,6 +259,26 @@ class AnswerTest(unittest.TestCase):
             self.assertEqual(document["pages"], 2)
             pdf = client.get(f"/api/documents/{document['id']}/file")
             self.assertEqual(pdf.content, sample.read_bytes())
+
+            for question in (
+                "How many annual leave days do part-time employees receive?",
+                "Can contractors take annual leave?",
+                "How many days of bereavement leave can I take?",
+                "How many bereavement days are allowed?",
+                "How many days do I have to submit travel receipts?",
+                "By what date must I turn in receipts?",
+            ):
+                with self.subTest(question=question), patch.object(main, "generate") as generate:
+                    result = client.post("/api/ask", json={"question": question}).json()
+                    generate.assert_not_called()
+                    self.assertIn("couldn't find relevant evidence", result["answer"])
+                    self.assertEqual(result["citations"], [])
+
+            ambiguous = client.post("/api/ask", json={
+                "question": "How many days do I have to submit receipts?"
+            }).json()
+            self.assertIn("Which receipts", ambiguous["answer"])
+            self.assertEqual(ambiguous["citations"], [])
 
             entitlement = "Full-time employees receive 20 days of paid annual leave each calendar year."
             caveat = "Annual leave is prorated for employees who join during the year."

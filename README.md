@@ -51,7 +51,7 @@ The API extracts and chunks text by PDF page. It represents chunks and questions
 
 With the backend running, execute `python evaluation/run.py` from the project root. Review the resulting answer and citation CSVs against the PDFs, then run `python evaluation/run.py --score evaluation/results`. See [evaluation/README.md](evaluation/README.md) for the rubric and corpus controls. The sample benchmark measures answer correctness, citation grounding and citation coverage; its 15 fictional questions are a small demonstration, not a production-quality guarantee.
 
-To run the backend concurrency regression tests, use the virtual environment's Python from the `backend` directory: `python -m unittest discover -s tests -v`.
+To run the backend answer and concurrency regression tests, use the virtual environment's Python from the `backend` directory: `python -m unittest discover -s tests -v`.
 
 ## Scope
 
