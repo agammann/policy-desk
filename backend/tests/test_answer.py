@@ -37,13 +37,44 @@ class AnswerTest(unittest.TestCase):
                 self.assertEqual(result["answer"], f"{expected} [1]")
                 self.assertEqual(result["citations"][0]["page"], 2)
 
+    def test_receipt_deadline_matches_the_benefit(self):
+        generic = "Submit receipts within 14 days of purchase."
+        for lead, grant, other, deadline in (
+            ("What is the meal limit", "The meal limit is $40.",
+             "Taxi receipts are due within 10 days.", "Meal receipts are due within 30 days."),
+            ("What is the home-office allowance", "The home-office allowance is $500.",
+             "Travel receipts are due within 10 days.", "Home-office receipts are due within 30 days."),
+            ("How much is the commuter reimbursement", "The commuter reimbursement is $80.",
+             "Taxi receipts are due within 10 days.", "Submit receipts for commuter travel within 30 days."),
+        ):
+            question = f"{lead} and when are receipts due?"
+            for text, expected in (
+                (f"{grant} {other} {deadline}", f"{grant} {deadline}"),
+                (f"{deadline} {grant} {other}", f"{deadline} {grant}"),
+                (f"{grant} {other}", grant),
+                (f"{grant} {generic}", f"{grant} {generic}"),
+                (f"{grant} {generic} {deadline}", f"{grant} {deadline}"),
+                (f"{grant} Submit receipts for taxis within 10 days.", grant),
+            ):
+                docs = [{"id": "a", "name": "expenses.pdf", "chunks": [{"page": 2, "text": text}]}]
+                with (
+                    self.subTest(question=question, text=text),
+                    patch.object(main, "load", return_value=docs),
+                    patch.dict(main.os.environ, OLLAMA_MODEL=""),
+                ):
+                    result = main.ask(main.Question(question=question))
+                    self.assertEqual(result["answer"], f"{expected} [1]")
+                    self.assertEqual(result["citations"][0]["text"], expected)
+
     def test_two_part_leave_scope_and_inflection(self):
         question = "How many study leave days do interns get, and when must I use them?"
         grant = "Interns get three study leave days."
-        deadline = "Days must be used by June."
-        other = "Contractors must use their days by May."
-        self.assertEqual(main.excerpt(question, f"{grant} {deadline}"), f"{grant} {deadline}")
-        self.assertEqual(main.excerpt(question, f"{grant} {other}"), grant)
+        for deadline in ("Days must be used by June.", "Study leave must be used by June."):
+            with self.subTest(deadline=deadline):
+                self.assertEqual(main.excerpt(question, f"{grant} {deadline}"), f"{grant} {deadline}")
+        for other in ("Contractors must use their days by May.", "Sick leave must be used by May."):
+            with self.subTest(other=other):
+                self.assertEqual(main.excerpt(question, f"{grant} {other}"), grant)
 
     def test_prorated_entitlement(self):
         question = "What is the study leave allowance?"

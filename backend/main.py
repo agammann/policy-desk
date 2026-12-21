@@ -354,6 +354,11 @@ def question_evidence(question: str, text: str) -> str | None:
     coverage = re.search(r"\b(?:cover|covers|provide|provides|include|includes) ([a-z]+(?:-[a-z]+)? leave)\b", q)
     amount = re.search(r"\bhow much (?:is|does) (?:the )?([a-z]+(?:[- ][a-z]+)? reimbursement)\b", q)
     intent = evidence_intent(q)
+    if intent or amount:
+        lead, *follow = FOLLOW_UP.split(q, maxsplit=1)
+        if follow and receipt_topic(lead, follow[0]):
+            # Validate the benefit without discarding its receipt instructions.
+            return text if question_evidence(lead, text) else None
     if scope:
         matching = [part for part in SENTENCE_BREAK.split(text) if matches_scope(scope, part)]
         if not matching:
@@ -448,8 +453,8 @@ def answers_follow_up(lead: str, follow: str, sentence: str) -> bool:
     # Shared topic words and generic predicates alone do not answer a second request.
     keywords = {word for word in terms(follow) if " " not in word}
     keywords -= set(terms(lead)) | {"must", "them", "cover", "require", "due"}
-    scope = leave_scope(lead)
-    if scope and leave_scope(sentence) and not matches_scope(scope, sentence):
+    # A follow-up may omit the worker group or leave type, but cannot change either.
+    if not matches_scope(leave_scope(lead), sentence) and not matches_scope(leave_scope(sentence), lead):
         return False
     if intent := evidence_intent(follow):
         return bool(scoped_evidence(intent, sentence))
@@ -457,6 +462,35 @@ def answers_follow_up(lead: str, follow: str, sentence: str) -> bool:
     # terms strips both letters of -ed, so also retain silent-e stems (use/used).
     words.update(re.findall(r"\b([a-z]+e)d\b", sentence.lower()))
     return bool(keywords & words)
+
+
+def receipt_topic(lead: str, follow: str) -> str:
+    if evidence_intent(follow) != ("receipt_deadline", ""):
+        return ""
+    topic, *benefit = re.split(r"\b(?:allowance|reimbursement|limit)\b", clean(lead.lower()), maxsplit=1)
+    topic = topic.removeprefix("how much ").strip()
+    return topic if benefit and terms(topic) else ""
+
+
+def receipt_follow_up(topic: str, sentences: list[str], best: int) -> str:
+    # Prefer the nearest named deadline. Only a neighbor can inherit the topic.
+    named = generic = None
+    for i, sentence in enumerate(sentences):
+        if i == best:
+            continue
+        if receipt_evidence(topic, sentence):
+            if named is None or abs(i - best) < abs(named - best):
+                named = i
+        elif abs(i - best) == 1 and receipt_evidence("", sentence):
+            before, after = RECEIPT.split(clean(sentence.lower()), maxsplit=1)
+            if (set(before.split()) <= {"submit", "file", "send", "your", "itemized"}
+                    and not after.startswith(" for ")):
+                generic = i
+    match = named if named is not None else generic
+    if match is None:
+        return sentences[best]
+    first, second = sorted((best, match))
+    return f"{sentences[first]} {sentences[second]}"
 
 
 def excerpt(question: str, text: str) -> str:
@@ -479,6 +513,8 @@ def excerpt(question: str, text: str) -> str:
         best -= 1
     if follow:
         first = sentences[best]
+        if topic := receipt_topic(lead, follow[0]):
+            return receipt_follow_up(topic, sentences, best)[:1000]
         if best + 1 < len(sentences):
             second = sentences[best + 1]
             if prorated_answer(lead, first, second) or answers_follow_up(lead, follow[0], second):
