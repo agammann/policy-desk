@@ -235,6 +235,7 @@ function showPage(page) {
   press('pages',page-1);
   byId('title').textContent = doc.title;
   byId('folio').textContent = 'Fictional sample policy  /  Page '+page+' of 2';
+  byId('pdf').textContent = 'Policy PDF · see page '+page;
   byId('pdf').href = 'https://github.com/agammann/policy-desk/blob/568a93b266507e61e22a127011e2fab547dcfbd3/sample_data/'+doc.file+'#page='+page;
   const paper = byId('paper');
   paper.replaceChildren();
