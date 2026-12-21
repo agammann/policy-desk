@@ -2,6 +2,10 @@
 
 Ask questions about a small collection of PDF policies and inspect the passages and pages behind the answers. Policy Desk runs on your computer and includes three fictional policies to try.
 
+> **How much annual leave does a full-time employee get?**
+>
+> **20 paid days per calendar year**, prorated for employees who start midyear. Compare the [saved answer](evaluation/final/responses.json) with [page 1 of the fictional policy](sample_data/employee-leave-policy.pdf).
+
 ## Run locally
 
 Use Python 3.12.x, Node.js 22.13 or newer, and pnpm 11.25.0. The locked setup was tested on Windows with Python 3.12.14 and Node.js 24.19.0. Clone the repository or extract the GitHub source ZIP. From the project root, install the locked dependencies and start both services in one terminal:
