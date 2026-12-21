@@ -18,12 +18,42 @@ class AnswerTest(unittest.TestCase):
         self.assertEqual(result["answer"], "Employees must not use Personal devices for work. [1]")
         self.assertEqual(result["citations"][0]["page"], 2)
 
+    def test_two_part_answers_use_only_relevant_neighbors(self):
+        question = "What is the meal limit and is alcohol covered?"
+        limit = "Meals are limited to $40."
+        exclusion = "Alcohol is not reimbursable."
+        other = "Hotel stays are covered."
+        for text, expected in (
+            (f"{limit} {exclusion}", f"{limit} {exclusion}"),
+            (f"{exclusion} {limit}", f"{exclusion} {limit}"),
+            (f"{limit} {other}", limit),
+            (f"{other} {exclusion}", exclusion),
+        ):
+            docs = [{"id": "a", "name": "travel.pdf", "chunks": [{"page": 2, "text": text}]}]
+            with self.subTest(text=text), patch.object(main, "load", return_value=docs), patch.dict(
+                main.os.environ, OLLAMA_MODEL=""
+            ):
+                result = main.ask(main.Question(question=question))
+                self.assertEqual(result["answer"], f"{expected} [1]")
+                self.assertEqual(result["citations"][0]["page"], 2)
+
+    def test_two_part_leave_scope_and_inflection(self):
+        question = "How many study leave days do interns get, and when must I use them?"
+        grant = "Interns get three study leave days."
+        deadline = "Days must be used by June."
+        other = "Contractors must use their days by May."
+        self.assertEqual(main.excerpt(question, f"{grant} {deadline}"), f"{grant} {deadline}")
+        self.assertEqual(main.excerpt(question, f"{grant} {other}"), grant)
+
     def test_prorated_entitlement(self):
         question = "What is the study leave allowance?"
         grant = "Seasonal employees receive 6 days of study leave per year."
         caveat = "Study leave is prorated for new hires."
         self.assertEqual(main.prorated_answer(question, grant, caveat),
                          f"6 days of study leave per year for seasonal employees. {caveat}")
+        combined = f"{grant} {caveat}"
+        self.assertEqual(main.excerpt("What is the study leave allowance and how is it prorated?", combined),
+                         combined)
         for other in (
             "This is false:\nIt is not true that\n" + grant,
             "No employees receive 6 days of study leave per year.",

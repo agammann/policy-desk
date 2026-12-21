@@ -441,17 +441,51 @@ def prorated_answer(question: str, grant: str, caveat: str) -> str | None:
     return f'{match["amount"]} for {match["group"].lower()}. {caveat}'
 
 
+FOLLOW_UP = re.compile(r",?\s+and\s+(?=(?:when|which|what|how|is|are)\b)", re.I)
+
+
+def answers_follow_up(lead: str, follow: str, sentence: str) -> bool:
+    # Shared topic words and generic predicates alone do not answer a second request.
+    keywords = {word for word in terms(follow) if " " not in word}
+    keywords -= set(terms(lead)) | {"must", "them", "cover", "require", "due"}
+    scope = leave_scope(lead)
+    if scope and leave_scope(sentence) and not matches_scope(scope, sentence):
+        return False
+    if intent := evidence_intent(follow):
+        return bool(scoped_evidence(intent, sentence))
+    words = set(terms(sentence))
+    # terms strips both letters of -ed, so also retain silent-e stems (use/used).
+    words.update(re.findall(r"\b([a-z]+e)d\b", sentence.lower()))
+    return bool(keywords & words)
+
+
 def excerpt(question: str, text: str) -> str:
-    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", text) if s.strip()]
+    sentences = [s.strip() for s in SENTENCE_BREAK.split(text) if s.strip()]
     if len(sentences) < 2:
         return text[:1000]
-    scores = cosine_scores(question, sentences)
+    lead, *follow = FOLLOW_UP.split(question, maxsplit=1)
+    scores = cosine_scores(lead, sentences)
     scope = leave_scope(question)
     eligible = [i for i, sentence in enumerate(sentences) if matches_scope(scope, sentence)]
     best = max(eligible, key=lambda i: scores[i])
+    if follow and not scores[best]:
+        for i in eligible:
+            if answers_follow_up(lead, follow[0], sentences[i]):
+                return sentences[i][:1000]
+        scores = cosine_scores(question, sentences)
+        return sentences[max(eligible, key=lambda i: scores[i])][:1000]
     # A proration can outrank the grant it qualifies.
-    if best and prorated_answer(question, sentences[best - 1], sentences[best]):
+    if best and prorated_answer(lead, sentences[best - 1], sentences[best]):
         best -= 1
+    if follow:
+        first = sentences[best]
+        if best + 1 < len(sentences):
+            second = sentences[best + 1]
+            if prorated_answer(lead, first, second) or answers_follow_up(lead, follow[0], second):
+                return f"{first} {second}"[:1000]
+        if best and answers_follow_up(lead, follow[0], sentences[best - 1]):
+            return f"{sentences[best - 1]} {first}"[:1000]
+        return first[:1000]
     # The next sentence often carries exceptions or deadlines that qualify a policy.
     # Keep it verbatim so the reader can judge the complete source passage.
     return " ".join(sentences[best:best + 2])[:1000]
@@ -508,9 +542,10 @@ def ask(body: Question):
         return {"answer": answer, "citations": citations, "mode": "generated"}
     # Keep the longer excerpt (including qualifications) in Sources.
     top = citations[0]
-    first, *rest = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", top["text"], maxsplit=1)
+    first, *rest = SENTENCE_BREAK.split(top["text"], maxsplit=1)
     if rest:
-        first = prorated_answer(question, first, rest[0]) or first
+        lead, *follow = FOLLOW_UP.split(question, maxsplit=1)
+        first = prorated_answer(lead, first, rest[0]) or (top["text"] if follow else first)
     # Only strip a stack of short document headers, never a single wrapped line.
     body = HEADERS.sub("", first)
     if body != first and cosine_scores(question, [body])[0] > 0:
