@@ -446,6 +446,49 @@ def prorated_answer(question: str, grant: str, caveat: str) -> str | None:
     return f'{match["amount"]} for {match["group"].lower()}. {caveat}'
 
 
+QUALIFICATION = re.compile(
+    r"\b(?:pro[- ]?rated|must|requires?|required|subject to|depends? on|conditional on|"
+    r"except(?:ions?)?|unless|only|may approve|higher|lower|differ(?:s|ent)?|var(?:y|ies)|"
+    r"limited to|capped at|cannot exceed|does not apply)\b"
+)
+# Generic policy vocabulary alone does not connect two rules.
+GENERIC_TERMS = set(
+    "employee staff worker manager company policy must require receive paid time hour day daily week month year".split()
+)
+RULE_NOUNS = {"approval", "request", "allowance", "reimbursement", "expense", "limit", "rate", "cost"}
+
+
+def qualifies(rule: str, neighbor: str) -> bool:
+    """Keep a complete adjacent condition only when it refers back to the rule."""
+    # A new heading can be part of the next sentence in extracted PDF text.
+    if not neighbor.endswith((".", "!")) or re.match(r"[^\n]{1,48}\n[A-Z][a-z]", neighbor):
+        return False
+    condition = clean(neighbor.lower())
+    if not QUALIFICATION.search(condition) or not matches_scope(leave_scope(condition), rule):
+        return False
+    if re.match(r"(?:this|these|it|exceptions?)\b", condition):
+        return True
+
+    words = set(terms(rule))
+    other = set(terms(condition))
+    shared = words & other
+    # "The request" refers back; "parking requests" may introduce a new rule.
+    if any(re.search(rf"(?:^|\bthe ){word}s?\b", condition) for word in shared & RULE_NOUNS):
+        return True
+    if any(word.isalpha() and len(word) >= 4 for word in shared - GENERIC_TERMS - RULE_NOUNS):
+        return True
+
+    # A cap or schedule variation can refer to a cost or time without repeating it.
+    if (re.match(r"(?:the )?(?:reimbursement|payment|refund) (?:is|cannot|must)\b", condition)
+            or re.search(r"\b(?:higher|lower) (?:rate|fee|amount|limit)s?\b", condition)):
+        return bool(MONEY.search(rule) or re.search(r"\b(?:pays?|paid (?:by|for)|costs?|expenses?)\b", rule, re.I))
+    return bool(
+        words & {"hour", "week", "shift", "schedule"}
+        and other & {"schedule", "hour", "shift"}
+        and other & {"different", "differ", "vary"}
+    )
+
+
 FOLLOW_UP = re.compile(r",?\s+and\s+(?=(?:when|which|what|how|is|are)\b)", re.I)
 
 
@@ -581,7 +624,11 @@ def ask(body: Question):
     first, *rest = SENTENCE_BREAK.split(top["text"], maxsplit=1)
     if rest:
         lead, *follow = FOLLOW_UP.split(question, maxsplit=1)
-        first = prorated_answer(lead, first, rest[0]) or (top["text"] if follow else first)
+        reordered = prorated_answer(lead, first, rest[0])
+        if reordered:
+            first = reordered
+        elif follow or qualifies(HEADERS.sub("", first), rest[0]):
+            first = top["text"]
     # Only strip a stack of short document headers, never a single wrapped line.
     body = HEADERS.sub("", first)
     if body != first and cosine_scores(question, [body])[0] > 0:

@@ -18,6 +18,65 @@ class AnswerTest(unittest.TestCase):
         self.assertEqual(result["answer"], "Employees must not use Personal devices for work. [1]")
         self.assertEqual(result["citations"][0]["page"], 2)
 
+    def test_qualifications_in_single_part_answers(self):
+        cases = (
+            ("How early should I submit a permit request?",
+             "Submit permit requests two weeks in advance.",
+             "A supervisor must approve the request before installation."),
+            ("How many shifts per week may staff swap?",
+             "Staff may swap two shifts per week.",
+             "Teams handling emergencies may have different schedules."),
+            ("What approval is needed for field visits?",
+             "Field visits need written approval.",
+             "Approval depends on a safety review."),
+            ("What is the daily rental limit?",
+             "The daily rental limit is $90.",
+             "Supervisors may approve a higher rate for accessible rentals."),
+            ("Who pays for replacement tools?",
+             "Replacement tools are paid for by the technician.",
+             "Reimbursement is capped at the original purchase price."),
+        )
+        for question, rule, condition in cases:
+            text = f"{rule} {condition}"
+            docs = [{"id": "a", "name": "rules.pdf", "chunks": [{"page": 3, "text": text}]}]
+            with self.subTest(question=question), patch.object(main, "load", return_value=docs), patch.dict(
+                main.os.environ, OLLAMA_MODEL=""
+            ):
+                result = main.ask(main.Question(question=question))
+                self.assertEqual(result["answer"], f"{text} [1]")
+                self.assertEqual(result["citations"][0]["text"], text)
+                self.assertEqual(result["citations"][0]["page"], 3)
+
+    def test_unrelated_neighbors_stay_in_sources(self):
+        question = "How much study leave do full-time employees receive?"
+        rule = "Full-time employees receive six days of paid study leave."
+        for neighbor in (
+            "Sick leave is prorated for new hires.",
+            "Part-time employees must apply for study leave in writing.",
+            "Employees must return their badges within six days.",
+            "Equipment\nThis is subject to inspection.",
+            "Study leave is described in the handbook.",
+            "Study leave is limited to",
+        ):
+            text = f"{rule} {neighbor}"
+            docs = [{"id": "a", "name": "rules.pdf", "chunks": [{"page": 1, "text": text}]}]
+            with self.subTest(neighbor=neighbor), patch.object(main, "load", return_value=docs), patch.dict(
+                main.os.environ, OLLAMA_MODEL=""
+            ):
+                result = main.ask(main.Question(question=question))
+                self.assertEqual(result["answer"], f"{rule} [1]")
+                self.assertEqual(result["citations"][0]["text"], text)
+
+    def test_shared_policy_terms_do_not_link_different_rules(self):
+        for rule, neighbor in (
+            ("Parking reimbursement is $70.", "Tuition reimbursement is limited to $200."),
+            ("Submit relocation requests online.", "Parking requests require a permit."),
+            ("Drivers need approval.", "Equipment approval depends on a safety check."),
+            ("Badges expire after 30 days.", "Drivers have different schedules."),
+        ):
+            with self.subTest(neighbor=neighbor):
+                self.assertFalse(main.qualifies(rule, neighbor))
+
     def test_two_part_answers_use_only_relevant_neighbors(self):
         question = "What is the meal limit and is alcohol covered?"
         limit = "Meals are limited to $40."
@@ -347,7 +406,7 @@ class AnswerTest(unittest.TestCase):
             for question, expected in (
                 ("How many days of annual leave do employees get?", broad),
                 ("What is the annual leave allowance?", broad),
-                ("How many annual leave days do full-time employees receive?", entitlement),
+                ("How many annual leave days do full-time employees receive?", f"{entitlement} {caveat}"),
                 ("Is annual leave prorated?", caveat),
                 ("What happens to annual leave for employees who join during the year?", caveat),
             ):
