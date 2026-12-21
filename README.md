@@ -2,6 +2,8 @@
 
 Ask questions about a small collection of PDF policies and inspect the passages and pages behind the answers. Policy Desk runs on your computer and includes three fictional policies to try.
 
+**[Check a leave answer against the policy](https://project-demos.alx21.chatgpt.site/policy-desk/)** · [Demo source](https://github.com/agammann/policy-desk/blob/main/docs/try-it.html)
+
 > **How much annual leave does a full-time employee get?**
 >
 > **20 paid days per calendar year**, prorated for employees who start midyear. Compare the [saved answer](evaluation/final/responses.json) with [page 1 of the fictional policy](sample_data/employee-leave-policy.pdf).

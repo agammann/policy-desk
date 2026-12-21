@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Policy Desk · Sample questions</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f5f0;color:#112338;font:16px/1.5 Arial,sans-serif}
+header{background:#122439;color:white}
+.wrap{max-width:1190px;margin:auto;padding:0 34px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header .row{min-height:76px}
+.brand{display:flex;gap:12px;align-items:center;font:bold 29px Georgia,serif;letter-spacing:-1px}
+a{color:inherit;text-underline-offset:4px}
+a,button,summary{font:600 15px Arial,sans-serif;cursor:pointer}
+:focus-visible,article:focus{outline:3px solid #b6670b;outline-offset:4px}
+header :focus-visible{outline-color:#ffdc8b}
+main{display:grid;grid-template-columns:1fr 1fr;gap:6%;margin:44px 0}
+section,aside{min-width:0}
+h1,h2,p{margin:0}
+h1{font:normal 39px/1.13 Georgia,serif;letter-spacing:-1px}
+.sub{color:#4e5d66;margin:9px 0 23px}
+button{border:1px solid #b6c2bc;border-radius:6px;background:white;padding:11px 10px;min-height:42px;color:inherit}
+button:hover{border-color:#295f49;background:#e0ebe1}
+#reset{background:none;border:0;text-decoration:underline;text-underline-offset:4px}
+#policies,#topics{display:grid;grid-template-columns:repeat(3,1fr)}
+#policies{border-bottom:1px solid #b6c2bc}
+#policies button{border:0;background:none;border-radius:0;border-bottom:3px solid transparent}
+#policies button:hover{color:#316547;text-decoration:underline}
+#policies [aria-pressed=true]{color:#27543d;border-color:#386b4e}
+#topics{gap:9px;margin:18px 0 36px}
+button[aria-pressed=true]{color:white;background:#345f49;border-color:#345f49}
+#question{font:normal 32px/1.22 Georgia,serif;letter-spacing:-.55px}
+#reply{margin:23px 0 20px;padding-left:20px;border-left:3px solid #548565}
+.label{font:bold 14px/1.45 Arial,sans-serif;letter-spacing:1.6px;text-transform:uppercase;color:#365e4c}
+#answer{font:22px/1.5 Georgia,serif;margin:9px 0 16px}
+#cite{color:#224d39;background:#e1ebdf;border-color:#afc5b4}
+#cite:hover{background:#cfdfcd}
+details{padding:16px 0;border-top:1px solid #cdd4cf}
+summary{color:#365644;line-height:1.5}
+details p{margin-top:10px;overflow-wrap:anywhere}
+aside>.row{margin:0 0 17px}
+#pages{display:flex;gap:6px}
+#pages button{font-size:14px;padding:7px 12px;min-height:38px}
+article{background:white;padding:34px 38px 23px;border:1px solid #d7dcd6;box-shadow:0 3px 0 #fff,0 4px 0 #d7dcd6,0 9px 24px #2c422611;color:#223834;scroll-margin:20px}
+article h2{font:bold 27px/1.2 Georgia,serif;margin-top:10px;letter-spacing:-.5px}
+article .row{border-bottom:1px solid #a9bcb1;padding-bottom:14px}
+article h3{margin:19px 0 4px;font-size:17px}
+article p{line-height:1.55}
+mark{background:#fff0a4;color:#1e352f;padding:2px 0}
+article footer{border-top:1px solid #d5dfda;padding-top:13px;margin-top:24px;font-size:14px;color:#50655c}
+aside .links{margin:22px 0;color:#3c5b4b}
+#reply.missing{border-color:#ae691c}
+.missing .label{color:#874800}
+[hidden]{display:none}
+@media(max-width:970px){
+ .wrap{padding:0 22px}main{gap:4%}article{padding:23px}#topics button{padding:9px 3px;font-size:14px}
+}
+@media(max-width:800px){
+ .wrap{max-width:610px;padding:0 18px}header .row{min-height:60px}.brand{font-size:24px}
+ main{display:block;margin:23px 0}h1{font-size:30px}.sub{margin:5px 0 12px}
+ #topics{gap:6px;margin:12px 0 22px}#question{font-size:26px}
+ #reply{margin:16px 0;padding-left:14px}#answer{font-size:20px;margin:6px 0 10px}
+ aside{margin-top:15px}article{padding:19px}article h2{font-size:23px}
+ #policies button{padding:9px 2px}aside>.row{margin-bottom:10px}
+}
+@media(max-width:365px){#topics{grid-template-columns:1fr 1fr}.row{gap:5px}#pages button{padding:6px}}
+</style>
+<header>
+ <div class="wrap row">
+  <div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="#b9d7b4" stroke-width="1.8" stroke-linejoin="round">
+   <path d="M16 8Q10 4 2 6v19q8-2 14 2 6-4 14-2V6Q22 4 16 8v19M6 11l6 1m-6 4 6 1m8-5 6-1m-6 6 6-1"/>
+  </svg>Policy Desk</div>
+  <a href="https://github.com/agammann/policy-desk">GitHub</a>
+ </div>
+</header>
+<div class="wrap">
+<main>
+ <section>
+  <div class="row"><h1>Ask a question</h1><button id="reset">Reset</button></div>
+  <p class="sub">Preset questions · Three fictional policies · No live model</p>
+  <div role="group" aria-label="Policy" id="policies">
+   <button>Leave</button><button>Remote work</button><button>Travel</button>
+  </div>
+  <div role="group" aria-label="Sample questions" id="topics"></div>
+  <div aria-live="polite" aria-atomic="true">
+   <h2 id="question"></h2>
+   <div id="reply">
+    <div class="label" id="mode"></div>
+    <p id="answer"></p>
+    <button id="cite"></button>
+   </div>
+  </div>
+  <details id="more"><summary>Read the full saved passage</summary><p id="passage"></p></details>
+ </section>
+ <aside>
+  <div class="row">
+   <span class="label">Policy text</span>
+   <div role="group" aria-label="Browse policy pages" id="pages"><button>Page 1</button><button>Page 2</button></div>
+  </div>
+  <article tabindex="-1" aria-live="polite" aria-label="Policy page">
+   <div class="row label">
+    <span>Northstar</span>
+    <svg width="28" height="28" viewBox="0 0 28 28" fill="currentColor" aria-hidden="true">
+     <path d="M14 0l2.4 11.6L28 14l-11.6 2.4L14 28l-2.4-11.6L0 14l11.6-2.4Z"/>
+     <path d="M5 5l5 3-2 2zm18 0-3 5-2-2zM5 23l3-5 2 2zm18 0-5-3 2-2z"/>
+    </svg>
+   </div>
+   <h2 id="title"></h2>
+   <div id="paper"></div>
+   <footer id="folio"></footer>
+  </article>
+  <div class="row links"><a id="pdf">Policy PDF</a><a href="https://github.com/agammann/policy-desk/blob/568a93b266507e61e22a127011e2fab547dcfbd3/evaluation/final/responses.json">Saved responses</a><a href="https://github.com/agammann/policy-desk/blob/568a93b266507e61e22a127011e2fab547dcfbd3/backend/tests/test_answer.py">Test cases</a></div>
+ </aside>
+</main>
+</div>
+<script>
+'use strict';
+// Questions and sections follow evaluation/final and sample_data/generate.py in order.
+const library = [
+  {
+    "title": "Employee Leave Policy",
+    "file": "employee-leave-policy.pdf",
+    "topics": [
+      {
+        "topic": "Annual leave",
+        "body": "Full-time employees receive 20 days of paid annual leave each calendar year. Annual leave is prorated for employees who join during the year.",
+        "question": "How many annual leave days do full-time employees receive?"
+      },
+      {
+        "topic": "Requesting time off",
+        "body": "Submit annual leave requests in the HR portal at least 10 business days before the first day off. Your manager must approve the request before you book travel.",
+        "question": "How far in advance should I request annual leave?"
+      },
+      {
+        "topic": "Carryover",
+        "body": "Employees may carry over up to 5 unused annual leave days into the next calendar year. Carried-over days must be used by March 31.",
+        "question": "How many unused annual leave days can I carry over, and when must I use them?"
+      },
+      {
+        "topic": "Sick leave",
+        "body": "Employees receive 8 paid sick days per calendar year. Notify your manager as soon as practical when you cannot work due to illness.",
+        "question": "How many paid sick days do employees get each year?"
+      },
+      {
+        "topic": "Family leave",
+        "body": "Eligible employees may take up to 12 weeks of unpaid family leave in a rolling 12-month period. Contact People Operations to confirm eligibility and arrange leave.",
+        "question": "How much unpaid family leave may eligible employees take?"
+      }
+    ]
+  },
+  {
+    "title": "Remote Work Policy",
+    "file": "remote-work-policy.pdf",
+    "topics": [
+      {
+        "topic": "Eligibility",
+        "body": "Employees may work remotely up to 3 days per week with manager approval. Roles that require on-site coverage may have different schedules.",
+        "question": "How many days per week may employees work remotely?"
+      },
+      {
+        "topic": "Core hours",
+        "body": "Remote employees must be available for collaboration from 10:00 a.m. to 3:00 p.m. in their team's local time zone on working days.",
+        "question": "What are the remote work core collaboration hours?",
+        "excerpt": "Core hours Remote employees must be available for collaboration from 10:00 a.m. to 3:00 p.m. in their team's local time zone on working days. Equipment The company provides a laptop and a one-time home-office equipment allowance of up to $500."
+      },
+      {
+        "topic": "Equipment",
+        "body": "The company provides a laptop and a one-time home-office equipment allowance of up to $500. Submit receipts through the expense system within 30 days of purchase.",
+        "question": "What home-office allowance is available and when are receipts due?"
+      },
+      {
+        "topic": "Security",
+        "body": "Use the company VPN when accessing internal systems from a public network. Never leave a company device unattended in a public place.",
+        "question": "When must remote employees use the company VPN?"
+      },
+      {
+        "topic": "Working abroad",
+        "body": "Employees must obtain written approval from People Operations at least 30 days before working from another country. Approval depends on legal, tax, and security review.",
+        "question": "What is required before working from another country?"
+      }
+    ]
+  },
+  {
+    "title": "Travel & Expense Policy",
+    "file": "travel-expense-policy.pdf",
+    "topics": [
+      {
+        "topic": "Booking travel",
+        "body": "Book business travel through the company travel portal. Flights over $800 require manager approval before booking.",
+        "question": "When does a flight need manager approval before booking?",
+        "excerpt": "Flights over $800 require manager approval before booking. Hotels The standard hotel limit is $225 per night before taxes."
+      },
+      {
+        "topic": "Hotels",
+        "body": "The standard hotel limit is $225 per night before taxes. A manager may approve a higher rate when a conference hotel or local market conditions justify it.",
+        "question": "What is the standard nightly hotel limit?"
+      },
+      {
+        "topic": "Meals",
+        "body": "The meal reimbursement limit is $65 per person per travel day, including tips. Alcohol is not reimbursable.",
+        "question": "What is the meal reimbursement limit and is alcohol covered?"
+      },
+      {
+        "topic": "Submitting expenses",
+        "body": "Submit expense reports within 30 calendar days after the trip ends. Attach an itemized receipt for every expense over $25.",
+        "question": "When must travel expense reports be submitted, and which expenses require receipts?"
+      },
+      {
+        "topic": "Personal travel",
+        "body": "Personal travel added to a business trip must be paid by the employee. Reimbursement is limited to the documented cost of the business-only itinerary.",
+        "question": "Who pays for personal travel added to a business trip?"
+      }
+    ]
+  }
+];
+const names = [
+  ['Full-time','Part-time','Time off','Carryover','Sick leave','Family leave'],
+  ['Eligibility','Core hours','Equipment','VPN','Abroad','Contractors'],
+  ['Flights','Hotels','Meals','Expenses','Personal trip','Receipts']
+];
+// Extra presets reproduce the scope and ambiguity checks in backend/tests/test_answer.py.
+const extra = [
+  ['How many annual leave days do part-time employees receive?', "I couldn't find relevant evidence for part-time employees. The policy only specifies a full-time allowance."],
+  ['Can contractors work remotely?', "I couldn't find relevant evidence for contractors. This policy describes employee eligibility."],
+  ['What is the deadline for submitting receipts?', 'Which receipts do you mean? Include the expense type so I can look for the right deadline.']
+];
+const byId = id => document.getElementById(id);
+let policy, selected, citedPage;
+function press(group,index) {
+  Array.from(byId(group).children).forEach((button,i) => button.setAttribute('aria-pressed',i===index));
+}
+function showPage(page) {
+  const doc = library[policy];
+  press('pages',page-1);
+  byId('title').textContent = doc.title;
+  byId('folio').textContent = 'Fictional sample policy  /  Page '+page+' of 2';
+  byId('pdf').href = 'https://github.com/agammann/policy-desk/blob/568a93b266507e61e22a127011e2fab547dcfbd3/sample_data/'+doc.file+'#page='+page;
+  const paper = byId('paper');
+  paper.replaceChildren();
+  for (const topic of doc.topics.slice(page===1?0:3,page===1?3:5)) {
+    const h = document.createElement('h3');
+    h.textContent = topic.topic;
+    const paragraph = document.createElement('p');
+    const text = document.createElement(topic===selected?'mark':'span');
+    const body = topic===selected ? extract(topic) : topic.body;
+    paragraph.append(topic.body.slice(0,topic.body.length-body.length));
+    text.textContent = body;
+    paragraph.append(text);
+    paper.append(h,paragraph);
+  }
+}
+// The flight citation starts at the second sentence of the booking section.
+function extract(topic) {
+  return topic.topic==='Booking travel' ? topic.body.slice(topic.body.indexOf('Flights')) : topic.body;
+}
+function ask(index) {
+  press('topics',index);
+  const doc = library[policy];
+  const i = policy===0 ? [0,5,1,2,3,4][index] : index;
+  selected = doc.topics[i];
+  citedPage = i<3 ? 1 : 2;
+  byId('question').textContent = selected?.question || extra[policy][0];
+  byId('answer').textContent = selected ? extract(selected) : extra[policy][1];
+  byId('mode').textContent = selected ? 'Saved extract' : (policy===2?'Clarify the expense':'No matching evidence')+' · No citation';
+  byId('reply').classList.toggle('missing',!selected);
+  byId('more').open = false;
+  byId('cite').hidden = byId('more').hidden = !selected;
+  if (selected) {
+    byId('cite').textContent = '[1] View passage on page '+citedPage;
+    const header = i===0 || i===3 ? 'NORTHSTAR / FICTIONAL SAMPLE POLICY '+citedPage+' '+doc.title+' PEOPLE OPERATIONS / SAMPLE DOCUMENT ' : '';
+    byId('passage').textContent = selected.excerpt || header+selected.topic+' '+selected.body;
+  } else byId('passage').textContent = '';
+  showPage(selected ? citedPage : 1);
+}
+function choose(index) {
+  policy = index;
+  press('policies',index);
+  byId('topics').replaceChildren(...names[index].map((label,i) => {
+    const button = document.createElement('button');
+    button.textContent = label;
+    button.onclick = () => ask(i);
+    return button;
+  }));
+  ask(0);
+}
+byId('cite').onclick = () => {
+  showPage(citedPage);
+  document.querySelector('article').focus();
+  document.querySelector('mark').scrollIntoView({block:'nearest'});
+};
+byId('reset').onclick = () => choose(0);
+Array.from(byId('policies').children).forEach((b,i) => b.onclick = () => choose(i));
+Array.from(byId('pages').children).forEach((b,i) => b.onclick = () => showPage(i+1));
+choose(0);
+</script>
+</html>
