@@ -232,6 +232,7 @@ PARENTAL_LEAVE = re.compile(r"\bparental[- ]leave\b")
 WORKER_GROUP = re.compile(r"\b(?:(part|full)[\s‐‑-]?time|(contractor|intern|volunteer)s?|seasonal|temporary)\b")
 LEAVE_TYPE = re.compile(r"\b([a-z]+)[ -]leave\b|\b(bereavement|sick|parental|family) days?\b")
 LEAVE_MODIFIERS = {"much", "my", "take", "get", "request", "paid", "unpaid", "unused", "over", "about"}
+ROLLOVER = re.compile(r"\b(?:roll(?:ed)?|carry|carried)[ -]?over\b")
 MEAL = re.compile(r"\b(breakfast|lunch|dinner)\b")
 RECEIPT = re.compile(r"\breceipts?\b", re.I)
 RECEIPT_DEADLINE = re.compile(
@@ -269,13 +270,13 @@ def evidence_intent(question: str) -> tuple[str, str] | None:
         r"how (?:many days|long) do (?:i|we|employees) have to (?:submit|file) (.*?)receipts?\??",
         r"(?:what is the |what's the )?(.*?)receipt (?:submission )?deadline\??",
         r"when (?:are|is) (.*?)receipts? due\??",
-        r"when (?:must|should|do) (?:i|we|employees) (?:submit|file) (.*?)receipts?\??",
+        r"when (?:must|should|do) (?:i|we|employees) (?:(?:need|have) to )?(?:submit|file) (.*?)receipts?\??",
     ):
         if m := re.fullmatch(pattern, q):
-            return "receipt_deadline", m[1].strip()
+            return "receipt_deadline", re.sub(r"^(?:my|our|the)\b", "", m[1]).strip()
     if (m := re.search(r"\b(contractors?|interns?|volunteers?)\b", q)) and re.search(r"\bremote(?:ly)?\b", q):
         return "remote_group", m[1].rstrip("s")
-    if re.search(r"\b(?:roll|carry)[ -]?over\b", q):
+    if ROLLOVER.search(q):
         if re.search(r"\bsick (?:days?|leave)\b", q):
             return "leave_rollover", "sick"
     return None
@@ -315,7 +316,7 @@ def scoped_evidence(intent: tuple[str, str], text: str) -> str | None:
         if kind == "remote_group" and re.search(rf"\b{topic}s?\b", sentence) and re.search(r"\bremote(?:ly)?\b", sentence):
             return part
         if (kind == "leave_rollover" and re.search(rf"\b{topic}\b", sentence)
-                and re.search(r"\b(?:roll|carry)[ -]?over\b", sentence)):
+                and ROLLOVER.search(sentence)):
             return part
     return None
 

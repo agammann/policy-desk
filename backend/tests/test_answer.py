@@ -234,6 +234,7 @@ class AnswerTest(unittest.TestCase):
                 "What is the daily lunch allowance?",
                 "Can contractors work remotely?",
                 "Can I roll over my sick leave?",
+                "Can sick days be carried over?",
             ):
                 with self.subTest(question=question):
                     result = client.post("/api/ask", json={"question": question}).json()
@@ -244,6 +245,12 @@ class AnswerTest(unittest.TestCase):
             }).json()
             self.assertIn("Which receipts", ambiguous["answer"])
             self.assertEqual(ambiguous["citations"], [])
+
+    def test_receipt_deadline_paraphrases(self):
+        for question in ("When do I need to submit receipts?",
+                         "What is the deadline for submitting my receipts?"):
+            with self.subTest(question=question):
+                self.assertEqual(main.evidence_intent(question), ("receipt_deadline", ""))
 
     def test_explicit_scope_can_still_find_a_cited_answer(self):
         docs = [{"id": "fictional", "name": "expenses.pdf", "chunks": [
@@ -257,6 +264,9 @@ class AnswerTest(unittest.TestCase):
                 ("What is the daily lunch allowance?", "The lunch allowance is $13 per person.", 2),
                 ("Can contractors work remotely?", "Contractors may work remotely on Fridays.", 2),
                 ("Can I roll over my sick leave?", "Employees may carry over 2 sick days.", 3),
+                ("Can sick days be carried over?", "Employees may carry over 2 sick days.", 3),
+                ("When do I need to submit my equipment receipts?",
+                 "Submit equipment receipts within 14 days of purchase.", 3),
                 ("What is the deadline for submitting equipment receipts?",
                  "Submit equipment receipts within 14 days of purchase.", 3),
             ):
