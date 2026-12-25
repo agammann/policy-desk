@@ -92,6 +92,12 @@ aside .links{margin:22px 0;color:#3c5b4b}
    </div>
   </div>
   <details id="more"><summary>Read the full saved passage</summary><p id="passage"></p></details>
+  <details id="practice"><summary>Try an editable fictional clause</summary>
+   <p class="sub">This small wording exercise uses fixed terms, not the model or real policy advice. An exact term alone does not establish eligibility.</p>
+   <label for="practiceClause">Fictional clause</label><textarea id="practiceClause" rows="4" maxlength="1000" style="width:100%;font:inherit">Employees may qualify for family leave after review.</textarea>
+   <p><label for="practiceQuestion">Ask about</label> <select id="practiceQuestion"><option value="parental leave">Parental leave</option><option value="family leave">Family leave</option><option value="equipment">Equipment</option></select></p>
+   <p id="practiceStatus" role="status" aria-live="polite"></p>
+  </details>
  </section>
  <aside>
   <div class="row">
@@ -290,7 +296,17 @@ byId('cite').onclick = () => {
   document.querySelector('article').focus();
   document.querySelector('mark').scrollIntoView({block:'nearest'});
 };
-byId('reset').onclick = () => choose(0);
+function practiceReview() {
+  const clause=byId('practiceClause').value.trim(); const term=byId('practiceQuestion').value;
+  const words=clause.toLowerCase();
+  const match=phrase=>new RegExp('\\b'+phrase+'\\b','i').test(words);
+  const exact=match(term);
+  const related=term==='parental leave'&&match('family leave')||term==='family leave'&&match('parental leave');
+  byId('practiceStatus').textContent=exact ? 'Exact wording · the requested term appears. Check conditions before deciding entitlement: '+clause : related ? 'Related wording · this clause mentions another type of leave; it does not settle the requested entitlement: '+clause : 'Unsupported · this exercise found no exact or related wording. No citation or entitlement inferred.';
+}
+byId('practiceClause').oninput=byId('practiceQuestion').onchange=practiceReview;
+byId('reset').onclick = () => { choose(0); byId('practice').open=false; byId('practiceQuestion').selectedIndex=0; byId('practiceClause').value='Employees may qualify for family leave after review.'; practiceReview(); };
+practiceReview();
 Array.from(byId('policies').children).forEach((b,i) => b.onclick = () => choose(i));
 Array.from(byId('pages').children).forEach((b,i) => b.onclick = () => showPage(i+1));
 choose(0);
