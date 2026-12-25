@@ -65,6 +65,13 @@ aside .links{margin:22px 0;color:#3c5b4b}
  #policies button{padding:9px 2px}aside>.row{margin-bottom:10px}
 }
 @media(max-width:365px){#topics{grid-template-columns:1fr 1fr}.row{gap:5px}#pages button{padding:6px}}
+.guide{padding:14px 16px;margin:0 0 18px;background:#e1ebdf;border:1px solid #afc5b4;border-radius:6px}
+.guide h2{font:600 19px/1.3 Arial,sans-serif;color:#224d39}
+.guide p{color:#3c5b4b;margin:5px 0 10px}
+.guide .actions{display:flex;gap:8px;flex-wrap:wrap}
+.guide .start{background:#345f49;color:white;border-color:#345f49}
+.guide .start:hover{background:#244735}
+#question:focus{outline:3px solid #b6670b;outline-offset:4px}
 </style>
 <header>
  <div class="wrap row">
@@ -79,12 +86,17 @@ aside .links{margin:22px 0;color:#3c5b4b}
  <section>
   <div class="row"><h1>Ask a question</h1><button id="reset">Reset</button></div>
   <p class="sub">Preset questions · Three fictional policies · No live model</p>
+  <section class="guide" aria-labelledby="guideTitle">
+   <h2 id="guideTitle">Start here</h2>
+   <p>The saved full-time answer has a citation. Try asking about part-time leave to see what happens when evidence is missing.</p>
+   <div class="actions"><button class="start" id="startGuide">Try part-time leave</button><button id="editGuide">Edit a fictional clause</button></div>
+  </section>
   <div role="group" aria-label="Policy" id="policies">
    <button>Leave</button><button>Remote work</button><button>Travel</button>
   </div>
   <div role="group" aria-label="Sample questions" id="topics"></div>
   <div aria-live="polite" aria-atomic="true">
-   <h2 id="question"></h2>
+   <h2 id="question" tabindex="-1"></h2>
    <div id="reply">
     <div class="label" id="mode"></div>
     <p id="answer"></p>
@@ -304,6 +316,15 @@ function practiceReview() {
   const related=term==='parental leave'&&match('family leave')||term==='family leave'&&match('parental leave');
   byId('practiceStatus').textContent=exact ? 'Exact wording · the requested term appears. Check conditions before deciding entitlement: '+clause : related ? 'Related wording · this clause mentions another type of leave; it does not settle the requested entitlement: '+clause : 'Unsupported · this exercise found no exact or related wording. No citation or entitlement inferred.';
 }
+byId('startGuide').onclick = () => {
+  choose(0);
+  ask(1);
+  byId('question').focus();
+};
+byId('editGuide').onclick = () => {
+  byId('practice').open = true;
+  byId('practiceClause').focus();
+};
 byId('practiceClause').oninput=byId('practiceQuestion').onchange=practiceReview;
 byId('reset').onclick = () => { choose(0); byId('practice').open=false; byId('practiceQuestion').selectedIndex=0; byId('practiceClause').value='Employees may qualify for family leave after review.'; practiceReview(); };
 practiceReview();
